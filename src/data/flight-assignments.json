@@ -1,0 +1,19 @@
+{
+  "FZ648": {
+    "stand": "C40",
+    "gate": "REMOTE",
+    "area": "Remote",
+    "updatedAt": 1793309283165
+  },
+  "FZ001": {
+    "stand": "C40",
+    "gate": "REMOTE",
+    "area": "Remote",
+    "updatedAt": 1793309327200
+  },
+  "TEST123": {
+    "stand": "A01",
+    "gate": "A01",
+    "updatedAt": 1797079204154
+  }
+}
