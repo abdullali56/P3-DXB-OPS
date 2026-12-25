@@ -28,6 +28,7 @@ import { CentralConnectionRecord } from '../../../types/eccOperations';
 import { useGlobalLiveFlights } from '../../../utils/liveFlightsStore';
 import { useDXBTheme } from '../../../utils/themeSystem';
 import { AirlineCodeSelector } from '../AirlineCodeSelector';
+import { PlacardAreaTag } from '../PlacardGuide';
 import {
   validateCrossModuleFlightConsistency,
   CrossModuleFlightValidationReport,
@@ -63,6 +64,8 @@ interface PlacardGridTableFormProps {
   onArrangementSaved?: () => void;
   liveFlights?: DxbRawFlight[];
   isWindowMaximized?: boolean;
+  guideEnabled?: boolean;
+  activeGuideArea?: string | null;
 }
 
 /**
@@ -511,6 +514,8 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
   onArrangementSaved,
   liveFlights,
   isWindowMaximized,
+  guideEnabled = false,
+  activeGuideArea = null,
 }) => {
   const { isLight } = useDXBTheme();
   const isMisconnect = state.placardType === 'MISCONNECT';
@@ -570,6 +575,7 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
     }));
   }, [isActionPlanPasteModalOpen, isActionPlanPreviewOpen]);
 
+  const [showLookupDetails, setShowLookupDetails] = useState(false);
   const [investigationResults, setInvestigationResults] = useState<any[] | null>(null);
   const [crossModuleValidation, setCrossModuleValidation] = useState<CrossModuleFlightValidationReport | null>(null);
   const [lastLookupValidation, setLastLookupValidation] = useState<{
@@ -604,10 +610,14 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
   });
 
   // Column width calculations (from Admin Mode settings or defaults)
-  const colDestWidth = stylingSettings?.colWidthDestCode || 112;
-  const colFlightWidth = stylingSettings?.colWidthFlightNum || 135;
-  const colGateWidth = stylingSettings?.colWidthGate || 80;
-  const colPaxWidth = stylingSettings?.colWidthPaxInfo || 192;
+  // Compact default widths keep every column visible in the split form panel.
+  // Custom column widths apply only in Admin mode, where the width sliders are shown.
+  const useCustomColumnWidths = Boolean(stylingSettings?.adminHeaderMode);
+  const colDestWidth = useCustomColumnWidths ? (stylingSettings?.colWidthDestCode || 320) : 320;
+  const colFlightWidth = useCustomColumnWidths ? (stylingSettings?.colWidthFlightNum || 135) : 150;
+  // Gate codes are at most 4 characters, so keep the gate column narrow.
+  const colGateWidth = Math.min(useCustomColumnWidths ? (stylingSettings?.colWidthGate || 52) : 52, 64);
+  const colPaxWidth = useCustomColumnWidths ? (stylingSettings?.colWidthPaxInfo || 192) : 144;
 
   // Mouse drag handler for live interactive column resizing
   const handleColumnResizeStart = (
@@ -617,7 +627,7 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
     e.preventDefault();
     e.stopPropagation();
     const startX = e.clientX;
-    const startWidth = stylingSettings?.[field] || (field === 'colWidthDestCode' ? 112 : field === 'colWidthFlightNum' ? 135 : field === 'colWidthGate' ? 80 : 192);
+    const startWidth = stylingSettings?.[field] || (field === 'colWidthDestCode' ? 320 : field === 'colWidthFlightNum' ? 150 : field === 'colWidthGate' ? 52 : 192);
 
     const onMouseMove = (moveEvent: MouseEvent) => {
       const deltaX = moveEvent.clientX - startX;
@@ -1988,6 +1998,14 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
     setTimeout(() => setSaveToast(null), 3500);
   };
 
+  const hasLookupGateMismatch = Boolean(
+    lastLookupValidation &&
+      lastLookupValidation.placardGate &&
+      lastLookupValidation.gate &&
+      lastLookupValidation.placardGate !== lastLookupValidation.gate &&
+      lastLookupValidation.gate !== 'Unassigned'
+  );
+
   return (
     <div className="flex-1 min-h-0 flex flex-col overflow-y-auto overflow-x-hidden text-[var(--theme-text)] text-xs font-sans relative scrollbar-thin [&::-webkit-scrollbar]:w-2.5 [&::-webkit-scrollbar-track]:bg-[var(--theme-bg)] [&::-webkit-scrollbar-thumb]:bg-slate-500 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-amber-400">
       {/* Toast Notification */}
@@ -2000,7 +2018,16 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
 
       {/* Sticky Operational Toolbar - Pinned at top while scrolling */}
       {isWindowMaximized && (
-        <div className="sticky top-0 z-30 bg-[var(--theme-toolbar)] backdrop-blur-md border-b border-[var(--theme-border)] px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shadow-lg shrink-0">
+        <div
+          data-placard-area="list-toolbar"
+          className="sticky top-0 z-30 bg-[var(--theme-toolbar)] backdrop-blur-md border-b border-[var(--theme-border)] px-2 py-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 shadow-sm shrink-0"
+        >
+          <PlacardAreaTag
+            areaId="list-toolbar"
+            mode="GRID_TABLE"
+            guideEnabled={guideEnabled}
+            active={activeGuideArea === 'list-toolbar'}
+          />
           <div className="flex items-center gap-2">
             {(() => {
               const flts = Array.isArray(state?.flights) ? state.flights : [];
@@ -2014,20 +2041,42 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
               );
               const count = valid.length > 0 ? valid.length : flts.length;
               return (
-                <span className="text-[11px] font-mono font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
-                  <GripVertical className="w-3.5 h-3.5" />
+                <span className="text-[10px] font-mono font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1">
+                  <GripVertical className="w-3 h-3" />
                   Destination Placard List ({count} destination{count !== 1 ? 's' : ''})
                 </span>
               );
             })()}
+            <label className="flex items-center gap-1 text-[10px] font-mono font-bold text-[var(--theme-text-secondary)] whitespace-nowrap cursor-pointer">
+              <input
+                type="checkbox"
+                checked={state.flights.length > 0 && state.flights.every((flight) => flight.showEtd)}
+                ref={(element) => {
+                  if (element) {
+                    const selectedCount = state.flights.filter((flight) => flight.showEtd).length;
+                    element.indeterminate = selectedCount > 0 && selectedCount < state.flights.length;
+                  }
+                }}
+                onChange={(e) => {
+                  const showEtd = e.target.checked;
+                  onChange({
+                    ...state,
+                    flights: state.flights.map((flight) => ({ ...flight, showEtd })),
+                  });
+                }}
+                aria-label="Show ETD for all flights"
+                className="accent-amber-500"
+              />
+              All ETD
+            </label>
           </div>
 
           {/* Action Controls: Add Destination, Load Flt 1,2,3,4, 12 Dest Sample, Pax Form, Save, Clear, Load Saved */}
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-1 flex-wrap">
             <button
               type="button"
               onClick={handleAddRow}
-              className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-[var(--theme-on-accent)] text-[11px] font-mono font-bold transition-colors shadow-sm cursor-pointer"
+              className="flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-[var(--theme-on-accent)] text-[10px] font-mono font-bold transition-colors shadow-sm cursor-pointer"
               title="Add another flight row to the placard"
             >
               <Plus className="w-3.5 h-3.5" />
@@ -2040,11 +2089,11 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
                 setPasteInputText('');
                 setIsPasteModalOpen(true);
               }}
-              className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-indigo-600/90 hover:bg-indigo-500 border border-indigo-400/60 text-[var(--theme-on-accent)] text-[11px] font-mono font-bold transition-colors shadow-sm cursor-pointer"
+              className="flex items-center gap-1 px-2 py-1 rounded-md bg-indigo-600/90 hover:bg-indigo-500 border border-indigo-400/60 text-[var(--theme-on-accent)] text-[10px] font-mono font-bold transition-colors shadow-sm cursor-pointer"
               title="Paste multiple flight rows directly from Excel or clipboard"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-indigo-200" />
-              <span>Paste Excel List</span>
+              <FileSpreadsheet className="w-3 h-3 text-indigo-200" />
+              <span>Paste Excel</span>
             </button>
 
             {/* Compact Action Plan Dropdown */}
@@ -2052,15 +2101,15 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
               <button
                 type="button"
                 onClick={() => setIsActionPlanDropdownOpen(!isActionPlanDropdownOpen)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-black font-mono text-xs shadow-lg transition-all border cursor-pointer ${
+                className={`flex items-center gap-1 px-2 py-1 rounded-md font-black font-mono text-[10px] shadow-sm transition-all border cursor-pointer ${
                   isActionPlanDropdownOpen 
                     ? 'bg-amber-500 text-[var(--theme-on-warning)] border-amber-400' 
                     : 'bg-[var(--theme-card-secondary)] hover:bg-[var(--theme-hover)] text-amber-400 border-[var(--theme-border)] hover:border-amber-500/50'
                 }`}
                 title="Action Plan Operations: Load From Action Plan"
               >
-                <FileSpreadsheet className="w-3.5 h-3.5" />
-                <span>📥 Action Plan</span>
+                <FileSpreadsheet className="w-3 h-3" />
+                <span>Action Plan</span>
                 <ChevronDown className={`w-3 h-3 transition-transform duration-200 ${isActionPlanDropdownOpen ? 'rotate-180' : ''}`} />
               </button>
 
@@ -2090,9 +2139,9 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
             </div>
 
             {/* Quick Load Flights 1, 2, 3, 4 */}
-            <div className="flex items-center gap-1 bg-[var(--theme-card-secondary)] px-2 py-0.5 rounded-lg border border-amber-500/50 shadow-inner">
-              <span className="text-[10px] uppercase font-mono text-amber-400 font-black flex items-center gap-1 pr-1 border-r border-[var(--theme-border)]">
-                <Sparkles className="w-3 h-3 text-amber-400" />
+            <div className="flex items-center gap-0.5 bg-[var(--theme-card-secondary)] px-1.5 py-0.5 rounded-md border border-amber-500/50 shadow-inner">
+              <span className="text-[9px] uppercase font-mono text-amber-400 font-black flex items-center gap-1 pr-1 border-r border-[var(--theme-border)]">
+                <Sparkles className="w-2.5 h-2.5 text-amber-400" />
                 Load Flt:
               </span>
               {[1, 2, 3, 4].map((num) => (
@@ -2111,10 +2160,10 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
             <button
               type="button"
               onClick={handleRefreshAllFlights}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-[var(--theme-on-accent)] text-[11px] font-mono font-bold transition-all shadow-lg shadow-sky-500/20 cursor-pointer border border-sky-300/40"
+              className="flex items-center gap-1 px-2 py-1 rounded-md bg-sky-500 hover:bg-sky-400 text-[var(--theme-on-accent)] text-[10px] font-mono font-bold transition-all shadow-sm cursor-pointer border border-sky-300/40"
               title="Reload active flight gates and details from current feed"
             >
-              <RefreshCw className="w-3.5 h-3.5 text-[var(--theme-on-accent)] animate-pulse" />
+              <RefreshCw className="w-3 h-3 text-[var(--theme-on-accent)]" />
               <span>Refresh Flights</span>
             </button>
 
@@ -2122,7 +2171,7 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
             <button
               type="button"
               onClick={handleLoad12DestinationsSample}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/25 hover:bg-amber-500/40 border border-amber-400/80 text-amber-200 text-[11px] font-mono font-bold transition-colors cursor-pointer shadow-sm"
+              className="flex items-center gap-1 px-2 py-1 rounded-md bg-amber-500/25 hover:bg-amber-500/40 border border-amber-400/80 text-amber-200 text-[10px] font-mono font-bold transition-colors cursor-pointer shadow-sm"
               title="Load 12-destination operational example (Page 1: 1-8, Page 2: 9-12)"
             >
               <Sparkles className="w-3 h-3 text-amber-300" />
@@ -2133,7 +2182,7 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
             <button
               type="button"
               onClick={handleSaveArrangement}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--theme-card-secondary)] hover:bg-[var(--theme-hover)] border border-[var(--theme-border)] text-[var(--theme-text)] text-[11px] font-mono font-bold transition-colors cursor-pointer"
+              className="flex items-center gap-1 px-2 py-1 rounded-md bg-[var(--theme-card-secondary)] hover:bg-[var(--theme-hover)] border border-[var(--theme-border)] text-[var(--theme-text)] text-[10px] font-mono font-bold transition-colors cursor-pointer"
               title="Save this arrangement manually to your preferences"
             >
               <Save className="w-3 h-3 text-amber-400" />
@@ -2159,7 +2208,7 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
                 setSaveToast('Form fields cleared');
                 setTimeout(() => setSaveToast(null), 2000);
               }}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--theme-card-secondary)] hover:bg-[var(--theme-hover)] text-[var(--theme-text-secondary)] hover:text-rose-300 border border-[var(--theme-border)] font-bold transition-colors cursor-pointer"
+              className="flex items-center gap-1 px-2 py-1 rounded-md bg-[var(--theme-card-secondary)] hover:bg-[var(--theme-hover)] text-[var(--theme-text-secondary)] hover:text-rose-300 border border-[var(--theme-border)] text-[10px] font-bold transition-colors cursor-pointer"
               title="Reset active form fields"
               aria-label="Clear active placard form"
             >
@@ -2170,7 +2219,7 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
             <button
               type="button"
               onClick={handleLoadSavedArrangement}
-              className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[var(--theme-card-secondary)] hover:bg-[var(--theme-hover)] text-[var(--theme-text-secondary)] text-[11px] font-mono transition-colors cursor-pointer"
+              className="flex items-center gap-1 px-2 py-1 rounded-md bg-[var(--theme-card-secondary)] hover:bg-[var(--theme-hover)] text-[var(--theme-text-secondary)] text-[10px] font-mono transition-colors cursor-pointer"
               title="Load your saved arrangement"
             >
               <RotateCcw className="w-3 h-3 text-[var(--theme-text-secondary)]" />
@@ -2181,135 +2230,127 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
       )}
 
       {/* Main Content Body with Vertical Scroll */}
-      <div className="flex flex-col gap-3.5 p-3 sm:p-4">
+      <div className="flex flex-col gap-2 p-2">
 
-      {/* Show History Master Record Source of Truth Validation Display */}
+      {/* Master Record validation. One compact line by default. Details expands every field. */}
       {lastLookupValidation && (
-        <div className="placard-card-container p-2.5 rounded-lg bg-[var(--theme-card)] border border-cyan-500/40 shadow-lg hover:shadow-xl transition-all duration-200 ease-in-out flex flex-wrap items-center justify-between gap-2.5 font-mono text-xs">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="flex items-center gap-1.5 font-bold text-cyan-300 text-[11px] uppercase tracking-wider">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              Show History Master Record:
+        <div className="placard-card-container px-2 py-1.5 rounded-lg bg-[var(--theme-card)] border border-cyan-500/40 shadow-sm font-mono text-[10px]">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="flex items-center gap-1 font-bold text-cyan-300 uppercase tracking-wide">
+              <span className={`w-1.5 h-1.5 rounded-full ${lastLookupValidation.source === 'Live Feed' ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+              Master Record
             </span>
-            <div className="flex items-center gap-1 text-[var(--theme-text-secondary)]">
-              <span className="text-[var(--theme-text-secondary)] text-[10px]">Flight:</span>
-              <strong className="text-[var(--theme-text)] bg-[var(--theme-card-secondary)] px-1.5 py-0.5 rounded border border-[var(--theme-border)]">
-                {lastLookupValidation.flight}
-              </strong>
-            </div>
-            <div className="flex items-center gap-1 text-[var(--theme-text-secondary)]">
-              <span className="text-[var(--theme-text-secondary)] text-[10px]">Show History Record ID:</span>
-              <strong className="text-cyan-300 bg-[var(--theme-card-secondary)] px-1.5 py-0.5 rounded border border-[var(--theme-border)]">
-                {lastLookupValidation.recordId || 'MATCHED'}
-              </strong>
-            </div>
-            <div className="flex items-center gap-1 text-[var(--theme-text-secondary)]">
-              <span className="text-[var(--theme-text-secondary)] text-[10px]">Destination:</span>
-              <strong className="text-emerald-300 bg-[var(--theme-card-secondary)] px-1.5 py-0.5 rounded border border-[var(--theme-border)]">
-                {lastLookupValidation.destinationReturned}
-                {lastLookupValidation.fullDestination ? ` (${lastLookupValidation.fullDestination})` : ''}
-              </strong>
-            </div>
+            <span className="text-[var(--theme-text-secondary)]">
+              Flight <strong className="text-[var(--theme-text)]">{lastLookupValidation.flight}</strong>
+            </span>
+            <span className="text-[var(--theme-text-secondary)]">
+              Dest <strong className="text-emerald-300">{lastLookupValidation.destinationReturned}</strong>
+            </span>
             {!isMisconnect && (
-              <>
-                <div className="flex items-center gap-1 text-[var(--theme-text-secondary)]">
-                  <span className="text-[var(--theme-text-secondary)] text-[10px]">Feed Gate:</span>
-                  <strong className="text-amber-300 bg-[var(--theme-card-secondary)] px-1.5 py-0.5 rounded border border-[var(--theme-border)]">
-                    {lastLookupValidation.gate || 'Unassigned'}
-                  </strong>
-                </div>
-                <div className="flex items-center gap-1 text-[var(--theme-text-secondary)]">
-                  <span className="text-[var(--theme-text-secondary)] text-[10px]">Returned Gate:</span>
-                  <strong className="text-amber-300 bg-[var(--theme-card-secondary)] px-1.5 py-0.5 rounded border border-[var(--theme-border)]">
-                    {lastLookupValidation.placardGate || lastLookupValidation.gate || 'Unassigned'}
-                  </strong>
-                </div>
-              </>
-            )}
-            <div className="flex items-center gap-1 text-[var(--theme-text-secondary)]">
-              <span className="text-[var(--theme-text-secondary)] text-[10px]">Flag:</span>
-              <strong className={`px-1.5 py-0.5 rounded border text-[11px] font-bold ${
-                lastLookupValidation.arrivalDepartureFlag === 'D' 
-                  ? 'bg-blue-500/20 text-blue-300 border-blue-500/40' 
-                  : 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-              }`}>
-                {lastLookupValidation.arrivalDepartureFlag === 'D' ? 'Departure (D)' : 'Arrival (A)'}
-              </strong>
-            </div>
-            <div className="flex items-center gap-1 text-[var(--theme-text-secondary)]">
-              <span className="text-[var(--theme-text-secondary)] text-[10px]">Source:</span>
-              <span className={`px-1.5 py-0.5 rounded border font-bold text-[10px] transition-all flex items-center gap-1 ${
-                lastLookupValidation.source === 'Live Feed' 
-                  ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40' 
-                  : 'bg-amber-500/15 text-amber-500 border-amber-500/30'
-              }`}>
-                {lastLookupValidation.source === 'Live Feed' && (
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
-                )}
-                <span className="tracking-widest">{lastLookupValidation.source}</span>
+              <span className="text-[var(--theme-text-secondary)]">
+                Gate <strong className="text-amber-300">{lastLookupValidation.gate || 'Unassigned'}</strong>
               </span>
-            </div>
-            <div className="flex items-center gap-1 text-[var(--theme-text-secondary)] text-[11px]">
-              <span className="text-[10px]">Timestamp:</span>
-              <span className="text-[var(--theme-text-secondary)]">{lastLookupValidation.timestamp}</span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
+            )}
+            {!isMisconnect && (
+              <span
+                className={`px-1.5 py-0.5 rounded border font-bold ${
+                  hasLookupGateMismatch
+                    ? 'bg-rose-500/15 text-rose-400 border-rose-500/40'
+                    : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40'
+                }`}
+              >
+                {hasLookupGateMismatch ? 'MISMATCH' : 'PASS'}
+              </span>
+            )}
             <button
               type="button"
-              onClick={() => {
-                const results = DestinationLookupService.investigateFlightRecords(lastLookupValidation.flight, flightsToScan);
-                const report = validateCrossModuleFlightConsistency(lastLookupValidation.flight, flightsToScan);
-                setInvestigationResults(results);
-                setCrossModuleValidation(report);
-              }}
-              className="text-[10px] font-bold text-cyan-500 hover:text-cyan-400 bg-cyan-500/15 px-2.5 py-0.5 rounded border border-cyan-500/30 flex items-center gap-1.5 transition-all"
-              title="Compare all matching records for this flight number across all modules"
+              onClick={() => setShowLookupDetails((prev) => !prev)}
+              aria-expanded={showLookupDetails}
+              className="ml-auto px-1.5 py-0.5 rounded border border-cyan-500/30 bg-cyan-500/10 text-cyan-400 hover:text-cyan-300 font-bold cursor-pointer"
+              title="Show or hide all master record fields"
             >
-              <AlertTriangle className="w-3 h-3" />
-              <span>Investigate Discrepancy</span>
+              {showLookupDetails ? 'Hide details' : 'Details'}
             </button>
-            <span className="text-[10px] font-bold text-emerald-500 bg-emerald-500/15 px-2 py-0.5 rounded border border-emerald-500/30">
-              {lastLookupValidation.status || '✅ Master Operational Record'}
-            </span>
-            {!isMisconnect && (
-              <div className={`flex items-center gap-1.5 px-2 py-0.5 rounded border ${
-                lastLookupValidation.placardGate &&
-                lastLookupValidation.gate &&
-                lastLookupValidation.placardGate !== lastLookupValidation.gate &&
-                lastLookupValidation.gate !== 'Unassigned'
-                  ? 'bg-rose-500/10 border-rose-500/40'
-                  : 'bg-emerald-500/10 border-emerald-500/40'
-              }`}>
-                <span className={`text-[10px] font-bold font-mono ${
-                  lastLookupValidation.placardGate &&
-                  lastLookupValidation.gate &&
-                  lastLookupValidation.placardGate !== lastLookupValidation.gate &&
-                  lastLookupValidation.gate !== 'Unassigned'
-                    ? 'text-rose-400'
-                    : 'text-emerald-400'
-                }`}>
-                  RESULT: {
-                    lastLookupValidation.placardGate &&
-                    lastLookupValidation.gate &&
-                    lastLookupValidation.placardGate !== lastLookupValidation.gate &&
-                    lastLookupValidation.gate !== 'Unassigned'
-                      ? 'MISMATCH'
-                      : 'PASS'
-                  }
-                </span>
-              </div>
-            )}
             <button
               type="button"
               onClick={() => setLastLookupValidation(null)}
-              className="text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] px-1 text-sm font-bold cursor-pointer"
+              className="text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] px-1 font-bold cursor-pointer"
               title="Dismiss validation display"
+              aria-label="Dismiss validation display"
             >
               ×
             </button>
           </div>
+          {showLookupDetails && (
+            <div className="mt-1.5 pt-1.5 border-t border-[var(--theme-border)]/70 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-[var(--theme-text-secondary)]">
+                <span>
+                  Record ID:{' '}
+                  <strong className="text-cyan-300 bg-[var(--theme-card-secondary)] px-1.5 py-0.5 rounded border border-[var(--theme-border)]">
+                    {lastLookupValidation.recordId || 'MATCHED'}
+                  </strong>
+                </span>
+                {lastLookupValidation.fullDestination && (
+                  <span>
+                    Full dest:{' '}
+                    <strong className="text-emerald-300">{lastLookupValidation.fullDestination}</strong>
+                  </span>
+                )}
+                {!isMisconnect && (
+                  <span>
+                    Returned gate:{' '}
+                    <strong className="text-amber-300">
+                      {lastLookupValidation.placardGate || lastLookupValidation.gate || 'Unassigned'}
+                    </strong>
+                  </span>
+                )}
+                <span>
+                  Flag:{' '}
+                  <strong
+                    className={`px-1.5 py-0.5 rounded border font-bold ${
+                      lastLookupValidation.arrivalDepartureFlag === 'D'
+                        ? 'bg-blue-500/20 text-blue-300 border-blue-500/40'
+                        : 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                    }`}
+                  >
+                    {lastLookupValidation.arrivalDepartureFlag === 'D' ? 'Departure (D)' : 'Arrival (A)'}
+                  </strong>
+                </span>
+                <span>
+                  Source:{' '}
+                  <strong
+                    className={`px-1.5 py-0.5 rounded border font-bold ${
+                      lastLookupValidation.source === 'Live Feed'
+                        ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40'
+                        : 'bg-amber-500/15 text-amber-500 border-amber-500/30'
+                    }`}
+                  >
+                    {lastLookupValidation.source}
+                  </strong>
+                </span>
+                <span>Timestamp: {lastLookupValidation.timestamp}</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const results = DestinationLookupService.investigateFlightRecords(lastLookupValidation.flight, flightsToScan);
+                    const report = validateCrossModuleFlightConsistency(lastLookupValidation.flight, flightsToScan);
+                    setInvestigationResults(results);
+                    setCrossModuleValidation(report);
+                  }}
+                  className="text-[10px] font-bold text-cyan-500 hover:text-cyan-400 bg-cyan-500/15 px-2 py-0.5 rounded border border-cyan-500/30 flex items-center gap-1.5 transition-all cursor-pointer"
+                  title="Compare all matching records for this flight number across all modules"
+                >
+                  <AlertTriangle className="w-3 h-3" />
+                  <span>Investigate Discrepancy</span>
+                </button>
+                <span className="text-[10px] font-bold text-emerald-500 bg-emerald-500/15 px-2 py-0.5 rounded border border-emerald-500/30">
+                  {lastLookupValidation.status || 'Master Operational Record'}
+                </span>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -2451,38 +2492,28 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
         </div>
       )}
 
-      {/* Spreadsheet / Table Grid with Drag-and-Drop Reordering and Visible Horizontal Scrollbar */}
-      <div className="placard-card-container bg-[var(--theme-card)] border-2 border-[var(--theme-border)] rounded-xl overflow-hidden shadow-lg hover:shadow-xl transition-all duration-200 ease-in-out">
-        <div className="overflow-x-auto scrollbar-thin [&::-webkit-scrollbar]:h-2.5 [&::-webkit-scrollbar-track]:bg-[var(--theme-bg)] [&::-webkit-scrollbar-thumb]:bg-slate-500 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-amber-400">
-          <table className="w-full table-fixed text-left border-collapse min-w-[760px]">
-            {/* Table Header: Golden/Amber Background with dark text matching image */}
-            <thead>
-              <tr className="bg-[#C59B27] text-[var(--theme-on-warning)] font-sans font-bold text-xs uppercase tracking-tight select-none">
-                <th className="py-2.5 px-1 border-r border-[#A8821B] w-20 text-center" title="Drag to reorder; row number and page assignment below">
-                  Drag / #
-                </th>
-
-                {/* Dest Code Header with Resizer */}
-                <th
-                  style={{ width: `${colDestWidth}px` }}
-                  className="py-2.5 px-2.5 border-r border-[#A8821B] relative group select-none"
-                >
-                  <span>Dest Code</span>
-                  {stylingSettings?.adminHeaderMode && (
-                    <div
-                      onMouseDown={(e) => handleColumnResizeStart(e, 'colWidthDestCode')}
-                      className="absolute right-0 top-0 bottom-0 w-2 cursor-col-resize bg-amber-900/40 hover:bg-amber-950 transition-colors"
-                      title="Drag to resize Destination Code column"
-                    />
-                  )}
-                </th>
-
-                {/* Flight # Header with Resizer */}
-                <th
-                  style={{ width: `${colFlightWidth}px` }}
-                  className="py-2.5 px-2.5 border-r border-[#A8821B] relative group select-none"
-                >
-                  <span>Flight # (↵ / Paste)</span>
+            {/* Flight cards with drag-and-drop reordering. Each card uses two lines so every field stays visible in the split form panel. */}
+      <div className="placard-card-container bg-[var(--theme-card)] border border-[var(--theme-border)] rounded-lg overflow-hidden shadow-sm">
+        <PlacardAreaTag
+          areaId="destination-table"
+          mode="GRID_TABLE"
+          guideEnabled={guideEnabled}
+          active={activeGuideArea === 'destination-table'}
+          className="m-1.5"
+        />
+        <div
+          data-placard-area="destination-table"
+          className="overflow-x-auto scrollbar-thin [&::-webkit-scrollbar]:h-2.5 [&::-webkit-scrollbar-track]:bg-[var(--theme-bg)] [&::-webkit-scrollbar-thumb]:bg-slate-500 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-amber-400"
+        >
+          <div className="min-w-[400px] text-left">
+            {/* Header: golden/amber background with dark text. Two label rows match the two-line flight cards (flight info left, destination right). */}
+            <div className="bg-[#C59B27] text-[var(--theme-on-warning)] font-sans font-bold text-[10px] uppercase tracking-tight select-none">
+              <div className="pl-[17px] pr-1 py-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                <div className="w-6 shrink-0 text-center leading-tight text-[9px]" title="Drag to reorder flight rows">
+                  Drag
+                </div>
+                <div style={{ width: `${colFlightWidth}px` }} className="shrink-0 relative group">
+                  <span className="truncate">Flight #</span>
                   {stylingSettings?.adminHeaderMode && (
                     <div
                       onMouseDown={(e) => handleColumnResizeStart(e, 'colWidthFlightNum')}
@@ -2490,14 +2521,9 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
                       title="Drag to resize Flight Number column"
                     />
                   )}
-                </th>
-
-                {/* Gate Header with Resizer (hidden for MISCONNECT) */}
+                </div>
                 {showGateField && (
-                  <th
-                    style={{ width: `${colGateWidth}px` }}
-                    className="py-2.5 px-2 border-r border-[#A8821B] relative group select-none"
-                  >
+                  <div style={{ width: `${colGateWidth}px` }} className="shrink-0 relative group">
                     <span>Gate</span>
                     {stylingSettings?.adminHeaderMode && (
                       <div
@@ -2506,86 +2532,98 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
                         title="Drag to resize Gate column"
                       />
                     )}
-                  </th>
-                )}
-
-                {/* Pax Info Header with Resizer */}
-                <th
-                  style={{ width: `${colPaxWidth}px` }}
-                  className="py-2.5 px-3 border-r border-[#A8821B] font-black text-amber-950 relative group select-none"
-                >
-                  <div className="flex items-center justify-between gap-1">
-                    <span>Pax Details</span>
-                    <label className="flex items-center gap-1 text-[9px] font-bold whitespace-nowrap cursor-pointer">
-                      All ETD
-                      <input
-                        type="checkbox"
-                        checked={state.flights.length > 0 && state.flights.every((flight) => flight.showEtd)}
-                        ref={(element) => {
-                          if (element) {
-                            const selectedCount = state.flights.filter((flight) => flight.showEtd).length;
-                            element.indeterminate = selectedCount > 0 && selectedCount < state.flights.length;
-                          }
-                        }}
-                        onChange={(e) => {
-                          const showEtd = e.target.checked;
-                          onChange({
-                            ...state,
-                            flights: state.flights.map((flight) => ({ ...flight, showEtd })),
-                          });
-                        }}
-                        aria-label="Show ETD for all flights"
-                        className="accent-amber-500"
-                      />
-                    </label>
                   </div>
+                )}
+                <div
+                  style={useCustomColumnWidths ? { width: `${colPaxWidth}px` } : undefined}
+                  className="w-[88px] shrink-0"
+                >
+                  Pax
+                </div>
+                <div className="w-[98px] shrink-0 text-right">ETD</div>
+                <div style={{ width: `${colDestWidth}px` }} className="shrink-0 relative group ml-auto">
+                  <span>Dest Code</span>
                   {stylingSettings?.adminHeaderMode && (
                     <div
-                      onMouseDown={(e) => handleColumnResizeStart(e, 'colWidthPaxInfo')}
+                      onMouseDown={(e) => handleColumnResizeStart(e, 'colWidthDestCode')}
                       className="absolute right-0 top-0 bottom-0 w-2 cursor-col-resize bg-amber-900/40 hover:bg-amber-950 transition-colors"
-                      title="Drag to resize Pax Info column"
+                      title="Drag to resize Destination Code column"
                     />
                   )}
-                </th>
-
-                <th className="py-2.5 px-3 border-r border-[#A8821B]">
-                  Automatic Lookup
-                </th>
-                <th className="py-2.5 px-2 w-20 text-center">
+                </div>
+                <div className="w-[76px] shrink-0 text-center">
                   Arrange
-                </th>
-              </tr>
-            </thead>
+                </div>
+              </div>
+              <div className="pl-[17px] pr-1 py-1 border-t border-black/15">
+                Destination
+              </div>
+            </div>
 
-            {/* Table Body: Alternating clean rows matching the pale blue spreadsheet styling */}
-            <tbody>
-              {state.flights.map((flight, idx) => {
-                const isBeingDragged = draggedIndex === idx;
-                const mismatch = getRowFlightMismatch(flight);
+            {/* Each flight row and the inbound strip sit as separate cards on the page background. */}
+            <div className="flex flex-col gap-2 p-2 bg-[var(--theme-bg)]">
+            {/* Flight cards */}
+            {state.flights.map((flight, idx) => {
+              const isBeingDragged = draggedIndex === idx;
 
-                return (
-                  <tr
-                    key={idx}
-                    draggable
-                    onDragStart={(e) => handleDragStart(e, idx)}
-                    onDragOver={handleDragOver}
-                    onDrop={(e) => handleDrop(e, idx)}
-                    className={`border-b border-[var(--theme-border)] transition-colors ${
-                      isBeingDragged
-                        ? 'opacity-40 bg-amber-500/20'
-                        : 'bg-[var(--theme-table)] hover:bg-[var(--theme-hover)]'
-                    }`}
-                  >
+              return (
+                <div
+                  key={idx}
+                  draggable
+                  onDragStart={(e) => handleDragStart(e, idx)}
+                  onDragOver={handleDragOver}
+                  onDrop={(e) => handleDrop(e, idx)}
+                  className={`placard-card-container border border-[var(--theme-border)] rounded-lg shadow-sm transition-colors flex flex-col gap-1 px-2 py-1.5 ${
+                    isBeingDragged
+                      ? 'opacity-40 bg-amber-500/20'
+                      : 'bg-[var(--theme-card)] hover:bg-[var(--theme-hover)]'
+                  }`}
+                >
+                  {/* Line 1: left side flight number, gate, pax, ETD; right side destination code and actions */}
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
                     {/* Drag Handle, Row Number, and Page Assignment */}
-                    <td className="py-0 px-1 text-center font-bold font-mono text-[var(--theme-text)] bg-[var(--theme-card-secondary)] border-r border-[var(--theme-border)] whitespace-nowrap">
-                      <div className="flex flex-col items-center justify-center gap-0">
-                        <div
-                          className="flex items-center justify-center text-[var(--theme-text-secondary)] hover:text-amber-400 cursor-grab active:cursor-grabbing select-none"
-                          title="Drag to rearrange flight order"
-                        >
-                          <GripVertical className="w-3 h-3" />
+                    <div
+                      className="w-6 h-6 shrink-0 flex items-center justify-center text-[var(--theme-text-secondary)] hover:text-amber-400 bg-[var(--theme-card-secondary)] border border-[var(--theme-border)] rounded-md cursor-grab active:cursor-grabbing select-none"
+                      title="Drag to rearrange flight order"
+                    >
+                      <GripVertical className="w-3 h-3" />
+                    </div>
+
+                    {/* Flight Number Input with Airline Selector */}
+                    <div style={{ width: `${colFlightWidth}px` }} className="shrink-0 pl-1">
+                      <div className="flex flex-col gap-0.5 w-full">
+                        <div className="flex items-center gap-1 w-full">
+                          <AirlineCodeSelector
+                            value={flight.airlineCode || 'EK'}
+                            onChange={(code) => updateFlightCell(idx, 'airlineCode', code)}
+                            className="w-[54px] h-6 shrink-0"
+                          />
+                          <input
+                            id={`flight-number-input-${idx}`}
+                            type="text"
+                            inputMode="text"
+                            maxLength={6}
+                            aria-label={`Flight number for flight ${idx + 1}`}
+                            value={flight.flightNumber || ''}
+                            onChange={(e) => updateFlightCell(idx, 'flightNumber', e.target.value)}
+                            onKeyDown={(e) => handleFlightKeyDown(e, idx)}
+                            onPaste={(e) => handleFlightPaste(e, idx)}
+                            onFocus={() => setFocusedRowIndex(idx)}
+                            placeholder=""
+                            className={`flex-1 min-w-0 h-6 border ${
+                              rowFlightErrors[idx]
+                                ? 'border-rose-500 focus:border-rose-500'
+                                : 'border-[var(--theme-border)]/90 focus:border-amber-400'
+                            } rounded-md px-2 py-1 text-xs font-mono font-bold uppercase focus:outline-none shadow-inner ${
+                              isLight
+                                ? 'bg-[#FFFFFF] text-[#0F172A] placeholder:text-slate-400'
+                                : 'bg-[var(--theme-input)] text-[var(--theme-text)] placeholder:text-cyan-400/60'
+                            }`}
+                            style={isLight ? { backgroundColor: '#FFFFFF', color: '#0F172A' } : { backgroundColor: '#0f172a', color: '#FFFFFF' }}
+                          />
                         </div>
-                        <div className="flex items-center justify-center gap-1.5">
+                        {/* Row number and page badge sit under the airline code and flight number. */}
+                        <div className="flex items-center gap-1 leading-none pl-0.5">
                           <span className="text-xs font-mono font-bold text-[var(--theme-text)]">#{idx + 1}</span>
                           <PageAssignmentBadge
                             flight={flight}
@@ -2605,95 +2643,26 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
                             }}
                           />
                         </div>
-                      </div>
-                    </td>
-
-                    {/* Destination Code Input with Inline Scale [-] [+] Controls Outside */}
-                    <td style={{ width: `${colDestWidth}px` }} className="py-0.5 px-2 border-r border-[var(--theme-border)]">
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const current = flight.destScale ?? 100;
-                            updateFlightCell(idx, 'destScale', Math.max(50, current - 10) as any);
-                          }}
-                          className="w-5 h-7 bg-[var(--theme-card-secondary)] hover:bg-amber-500 hover:text-[var(--theme-on-warning)] text-amber-500 rounded flex items-center justify-center font-black cursor-pointer shadow-inner border border-[var(--theme-border)]"
-                          title="Decrease scale for this destination code"
-                        >
-                          -
-                        </button>
-                        <input
-                          id={`dest-code-input-${idx}`}
-                          type="text"
-                          value={flight.destinationCode}
-                          onChange={(e) => updateFlightCell(idx, 'destinationCode', e.target.value)}
-                          onKeyDown={(e) => handleDestinationKeyDown(e, idx)}
-                          placeholder="E.G. PVG"
-                          className="w-[67px] h-7 bg-[var(--theme-input)] border border-[var(--theme-border)]/90 focus:border-amber-400 text-cyan-300 rounded-md px-2 py-0.5 text-xs font-mono font-bold placeholder:text-cyan-400/60 uppercase focus:outline-none shadow-inner"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const current = flight.destScale ?? 100;
-                            updateFlightCell(idx, 'destScale', Math.min(200, current + 10) as any);
-                          }}
-                          className="w-5 h-7 bg-[var(--theme-card-secondary)] hover:bg-amber-500 hover:text-[var(--theme-on-warning)] text-amber-500 rounded flex items-center justify-center font-black cursor-pointer shadow-inner border border-[var(--theme-border)]"
-                          title="Increase scale for this destination code"
-                        >
-                          +
-                        </button>
-                      </div>
-                    </td>
-
-                    {/* Flight Number Input with Airline Selector (EK, FZ, and Other Airlines) */}
-                    <td style={{ width: `${colFlightWidth}px` }} className="py-0 pl-2 pr-0 border-r border-[var(--theme-border)]">
-                      <div className="flex flex-col gap-0.5 w-full">
-                        <div className="flex items-center gap-1.5 w-full">
-                          <AirlineCodeSelector
-                            value={flight.airlineCode || 'EK'}
-                            onChange={(code) => updateFlightCell(idx, 'airlineCode', code)}
-                            className="w-[63px] h-7 shrink-0"
-                          />
-                          <input
-                            id={`flight-number-input-${idx}`}
-                            type="text"
-                            inputMode="text"
-                            maxLength={6}
-                            value={flight.flightNumber || ''}
-                            onChange={(e) => updateFlightCell(idx, 'flightNumber', e.target.value)}
-                            onKeyDown={(e) => handleFlightKeyDown(e, idx)}
-                            onPaste={(e) => handleFlightPaste(e, idx)}
-                            onFocus={() => setFocusedRowIndex(idx)}
-                            placeholder="E.G. 338"
-                            className={`flex-1 min-w-0 h-7 border ${
-                              rowFlightErrors[idx]
-                                ? 'border-rose-500 focus:border-rose-500'
-                                : 'border-[var(--theme-border)]/90 focus:border-amber-400'
-                            } rounded-md px-2.5 py-1 text-xs font-mono font-bold uppercase focus:outline-none shadow-inner ${
-                              isLight
-                                ? 'bg-[#FFFFFF] text-[#0F172A] placeholder:text-slate-400'
-                                : 'bg-[var(--theme-input)] text-[var(--theme-text)] placeholder:text-cyan-400/60'
-                            }`}
-                            style={isLight ? { backgroundColor: '#FFFFFF', color: '#0F172A' } : { backgroundColor: '#0f172a', color: '#FFFFFF' }}
-                          />
-                        </div>
                         {rowFlightErrors[idx] && (
                           <span className="text-[10px] font-mono font-semibold text-rose-500 leading-tight pl-1">
                             {rowFlightErrors[idx]}
                           </span>
                         )}
                       </div>
-                    </td>
+                    </div>
 
                     {/* Gate Input (hidden for MISCONNECT, value preserved internally) */}
                     {showGateField && (
-                      <td style={{ width: `${colGateWidth}px` }} className="py-0.5 px-2 border-r border-[var(--theme-border)]">
+                      <div style={{ width: `${colGateWidth}px` }} className="shrink-0">
                         <input
                           type="text"
+                          inputMode="text"
+                          maxLength={4}
+                          aria-label={`Gate for flight ${idx + 1}`}
                           value={flight.gate}
-                          onChange={(e) => updateFlightCell(idx, 'gate', e.target.value)}
-                          placeholder="E.G. C13"
-                          className={`w-full h-7 border border-[var(--theme-border)]/90 focus:border-amber-400 rounded-md px-2.5 py-1 text-xs font-mono font-bold uppercase focus:outline-none shadow-inner ${
+                          onChange={(e) => updateFlightCell(idx, 'gate', e.target.value.slice(0, 4))}
+                          placeholder=""
+                          className={`w-full h-6 border border-[var(--theme-border)]/90 focus:border-amber-400 rounded-md px-1 py-0 text-xs font-mono font-bold uppercase text-center focus:outline-none shadow-inner ${
                             isLight
                               ? 'bg-[#FFFFFF] text-[#0F172A] placeholder:text-slate-400'
                               : 'bg-[var(--theme-input)] text-amber-300 placeholder:text-cyan-400/60'
@@ -2702,230 +2671,284 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
                         />
                         {!isMisconnect && flight.liveGateConflict && (
                           <span
-                            className="block text-[9px] font-mono font-bold text-amber-500 leading-tight pt-0.5"
+                            className="block text-[9px] font-mono font-bold text-amber-500 leading-tight pt-0.5 break-words"
                             title={`Manual gate preserved. Current live gate is ${flight.liveGateConflict}.`}
                           >
                             ⚠ Manual override · Live: {flight.liveGateConflict}
                           </span>
                         )}
-                      </td>
+                      </div>
                     )}
 
                     {/* Pax Info Input */}
-                    <td style={{ width: `${colPaxWidth}px` }} className="py-0.5 px-2 border-r border-[var(--theme-border)]">
-                      <div className="flex flex-col gap-1">
-                        <input
-                          type="text"
-                          value={flight.passengerInfo}
-                          onChange={(e) => updateFlightCell(idx, 'passengerInfo', e.target.value)}
-                          placeholder="E.G. Y20 / 2 PAX"
-                          className={`w-full h-7 border border-[var(--theme-border)]/90 focus:border-amber-400 rounded-md px-2.5 py-1 text-xs font-mono font-bold focus:outline-none shadow-inner uppercase ${
-                            isLight
-                              ? 'bg-[#FFFFFF] text-[#0F172A] placeholder:text-slate-400'
-                              : 'bg-[var(--theme-input)] text-teal-300 placeholder:text-teal-400/50'
-                          }`}
-                          style={
-                            isLight
-                              ? { backgroundColor: '#FFFFFF', color: '#0F172A' }
-                              : { backgroundColor: '#0f172a', borderColor: '#b45309', color: '#FFFFFF' }
-                          }
-                        />
-                        <div className="flex items-center justify-end gap-2">
-                          {flight.showEtd && (
-                            <input
-                              type="time"
-                              value={getEtdTimeInputValue(flight.etd)}
-                              onChange={(e) => updateFlightCell(idx, 'etd', e.target.value)}
-                              aria-label={`Departure time for ${flight.flightNumber || `flight ${idx + 1}`}`}
-                              className="h-6 w-[120px] min-w-0 border border-[var(--theme-border)] rounded px-1 text-[11px] font-mono font-bold bg-[var(--theme-input)] text-[var(--theme-text)] focus:border-amber-400 focus:outline-none"
-                            />
-                          )}
-                          <label className="flex items-center gap-1 text-[10px] font-bold text-[var(--theme-text-secondary)] whitespace-nowrap">
-                            <input
-                              type="checkbox"
-                              checked={Boolean(flight.showEtd)}
-                              onChange={(e) => updateFlightCell(idx, 'showEtd', e.target.checked as any)}
-                              className="accent-amber-500"
-                              aria-label={`Show ETD for ${flight.flightNumber || `flight ${idx + 1}`}`}
-                            />
-                            ETD
-                          </label>
-                        </div>
-                      </div>
-                    </td>
-
-                    {/* Full Destination (automatic lookup with manual editing & Reset to Auto) */}
-                    <td className="py-0.5 px-2 border-r border-[var(--theme-border)]">
-                      <div className="flex flex-col gap-1">
-                        <div className="flex items-center gap-1.5">
-                          <input
-                            type="text"
-                            list={`dest-list-${idx}`}
-                            value={flight.fullDestination}
-                            onChange={(e) => updateFlightCell(idx, 'fullDestination', e.target.value)}
-                            placeholder={flight.isManualDestinationOverride ? 'MANUAL DESTINATION' : 'AUTOMATIC LOOKUP'}
-                            aria-label={`Destination Name for flight ${idx + 1}`}
-                            className={`w-full min-w-0 h-7 bg-[var(--theme-input)] border ${
-                              flight.isManualDestinationOverride
-                                ? 'border-amber-500/80 focus:border-amber-400'
-                                : 'border-[var(--theme-border)]/90 focus:border-amber-400'
-                            } rounded-md px-2.5 py-1 text-xs font-mono font-bold uppercase focus:outline-none shadow-inner ${
-                              isLight ? 'text-[#0F172A]' : 'text-amber-200'
-                            }`}
-                          />
-                          {flight.isManualDestinationOverride && (
-                            <button
-                              type="button"
-                              onClick={() => handleResetDestinationToAuto(idx)}
-                              className="h-7 px-2 rounded-md bg-[var(--theme-card-secondary)] hover:bg-[var(--theme-hover)] border border-[var(--theme-border)] text-amber-500 hover:text-amber-400 text-[10px] font-mono font-bold whitespace-nowrap flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
-                              title="Clear manual override and restore automatic destination lookup"
-                            >
-                              <RotateCcw className="w-3 h-3" />
-                              <span>Reset to Auto</span>
-                            </button>
-                          )}
-                        </div>
-                        <datalist id={`dest-list-${idx}`}>
-                          {Array.from(
-                            new Set(
-                              Object.values(APPROVED_DESTINATIONS).map((dest) =>
-                                dest.split(',')[0].trim()
-                              )
-                            )
-                          ).map((firstName) => (
-                            <option key={firstName} value={firstName} />
-                          ))}
-                        </datalist>
-                      </div>
-                    </td>
-
-                    {/* Reorder and Delete Actions */}
-                    <td className="py-0.5 px-1 text-center whitespace-nowrap">
-                      <div className="flex items-center justify-center gap-0.5">
-                        <button
-                          type="button"
-                          onClick={() => handleMoveUp(idx)}
-                          disabled={idx === 0}
-                          className="p-1 rounded text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] disabled:opacity-20 hover:bg-[var(--theme-card-secondary)] transition-colors cursor-pointer"
-                          title="Move Flight Up"
-                        >
-                          <ArrowUp className="w-3 h-3" />
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleMoveDown(idx)}
-                          disabled={idx === state.flights.length - 1}
-                          className="p-1 rounded text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] disabled:opacity-20 hover:bg-[var(--theme-card-secondary)] transition-colors cursor-pointer"
-                          title="Move Flight Down"
-                        >
-                          <ArrowDown className="w-3 h-3" />
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleRefreshSingleFlight(idx)}
-                          className="p-1 rounded text-cyan-500 hover:text-cyan-400 hover:bg-cyan-500/15 transition-colors cursor-pointer"
-                          title={`Refresh Flight ${flight.flightNumber || (idx + 1)} from active feed`}
-                          aria-label={`Refresh Flight ${idx + 1}`}
-                        >
-                          <RefreshCw className="w-3.5 h-3.5" />
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveRow(idx)}
-                          className="p-1 rounded text-[var(--theme-text-secondary)] hover:text-rose-500 hover:bg-rose-500/15 transition-colors cursor-pointer"
-                          title={`Remove Flight ${idx + 1}`}
-                          aria-label={`Remove Flight ${idx + 1}`}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-
-              {/* Inbound Flight Row: Matching the yellow highlight cell with standardized input dimensions */}
-              <tr className="bg-[var(--theme-card-secondary)] border-t-2 border-[#A8821B]">
-                <td colSpan={2} className="py-2.5 px-3 text-center font-black font-sans text-xs text-[var(--theme-text)] border-r border-[var(--theme-border)] uppercase whitespace-nowrap">
-                  Inbound Flight
-                </td>
-                <td colSpan={showGateField ? 3 : 2} className="py-1.5 px-3 border-r border-[var(--theme-border)]">
-                  <div className="flex flex-col gap-0.5">
-                    <div className="flex items-center gap-3">
+                    <div
+                      style={useCustomColumnWidths ? { width: `${colPaxWidth}px` } : undefined}
+                      className="w-[88px] shrink-0"
+                    >
                       <input
                         type="text"
-                        inputMode="text"
-                        maxLength={6}
-                        value={state.inboundFlight || ''}
-                        onChange={(e) => {
-                          const cur = state.inboundFlight || '';
-                          const res = FlightNormalizationLookupService.sanitizeFlightKeystroke(e.target.value, cur);
-                          if (!res.accepted) {
-                            if (res.error) {
-                              setInboundError(res.error);
-                              setSaveToast(res.error);
-                              setTimeout(() => setSaveToast(null), 3000);
-                            }
-                            return;
-                          }
-                          setInboundError(null);
-                          updateGeneralField('inboundFlight', res.value);
-                        }}
-                        onPaste={(e) => {
-                          e.preventDefault();
-                          const pasted = e.clipboardData.getData('text');
-                          const cur = state.inboundFlight || '';
-                          const res = FlightNormalizationLookupService.handleFlightPaste(pasted, cur);
-                          if (!res.accepted) {
-                            const errMsg = res.error || 'Use 2 airline-code characters followed by 1–4 digits.';
-                            setInboundError(errMsg);
-                            setSaveToast(errMsg);
-                            setTimeout(() => setSaveToast(null), 3000);
-                            return;
-                          }
-                          setInboundError(null);
-                          updateGeneralField('inboundFlight', res.value);
-                        }}
-                        placeholder="E.G. EK0022"
-                        className="w-32 h-8.5 bg-[#FFFF00] text-black font-black font-mono text-xs px-2.5 py-1 rounded-md focus:outline-none shadow-md placeholder-neutral-600 uppercase tracking-wider border border-amber-400 shrink-0"
-                        style={{ backgroundColor: '#FFFF00', color: '#000000' }}
+                        value={flight.passengerInfo}
+                        onChange={(e) => updateFlightCell(idx, 'passengerInfo', e.target.value)}
+                        placeholder=""
+                        aria-label={`Passenger info for flight ${idx + 1}`}
+                        title={flight.passengerInfo || undefined}
+                        style={
+                          isLight
+                            ? { backgroundColor: '#FFFFFF', color: '#0F172A' }
+                            : { backgroundColor: '#0f172a', borderColor: '#b45309', color: '#FFFFFF' }
+                        }
+                        className={`w-full h-6 border border-[var(--theme-border)]/90 focus:border-amber-400 rounded-md px-1.5 py-0 text-xs font-mono font-bold focus:outline-none shadow-inner uppercase ${
+                          isLight
+                            ? 'bg-[#FFFFFF] text-[#0F172A] placeholder:text-slate-400'
+                            : 'bg-[var(--theme-input)] text-teal-300 placeholder:text-teal-400/50'
+                        }`}
                       />
-                      {inboundConnectionsSummary && (
-                        <div className="placard-card-item h-8.5 px-3 py-1 bg-[var(--theme-card)] border border-cyan-500/40 rounded-md shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-200 ease-in-out flex flex-col justify-center shrink-0 min-w-[145px]">
-                          <div className="flex items-center justify-between gap-2.5 leading-none">
-                            <span className="text-amber-400 font-semibold text-[10px] tracking-tight">Connections Found:</span>
-                            <span className="text-amber-300 font-mono font-bold text-[11px]">{inboundConnectionsSummary.count}</span>
-                          </div>
-                          <div className="flex items-center justify-between gap-2.5 leading-none mt-1">
-                            <span className="text-cyan-400 font-semibold text-[10px] tracking-tight">Total Pax:</span>
-                            <span className="text-cyan-200 font-mono font-bold text-[11px]">{inboundConnectionsSummary.totalPax}</span>
-                          </div>
-                        </div>
-                      )}
                     </div>
-                    {inboundError && (
-                      <span className="text-[10px] font-mono font-semibold text-rose-500 leading-tight">
-                        {inboundError}
-                      </span>
-                    )}
+
+                    {/* ETD toggle and time */}
+                    <div className="w-[98px] shrink-0 flex items-center justify-end gap-1.5">
+                      {flight.showEtd && (
+                        <input
+                          type="time"
+                          value={getEtdTimeInputValue(flight.etd)}
+                          onChange={(e) => updateFlightCell(idx, 'etd', e.target.value)}
+                          aria-label={`Departure time for ${flight.flightNumber || `flight ${idx + 1}`}`}
+                          title={`Departure time for ${flight.flightNumber || `flight ${idx + 1}`}`}
+                          className="h-6 w-[76px] border border-[var(--theme-border)] rounded px-1 text-[11px] font-mono font-bold bg-[var(--theme-input)] text-[var(--theme-text)] focus:border-amber-400 focus:outline-none"
+                        />
+                      )}
+                      <label
+                        className="flex items-center justify-center"
+                        title={`Show ETD for ${flight.flightNumber || `flight ${idx + 1}`}`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={Boolean(flight.showEtd)}
+                          onChange={(e) => updateFlightCell(idx, 'showEtd', e.target.checked as any)}
+                          className="accent-amber-500"
+                          aria-label={`Show ETD for ${flight.flightNumber || `flight ${idx + 1}`}`}
+                        />
+                      </label>
+                    </div>
+
+                    {/* Destination Code Input with Inline Scale [-] [+] Controls (right side) */}
+                    <div style={{ width: `${colDestWidth}px` }} className="shrink-0 ml-auto">
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const current = flight.destScale ?? 100;
+                            updateFlightCell(idx, 'destScale', Math.max(50, current - 10) as any);
+                          }}
+                          className="w-3.5 h-5 shrink-0 bg-[var(--theme-card-secondary)] hover:bg-amber-500 hover:text-[var(--theme-on-warning)] text-amber-500 rounded flex items-center justify-center font-black text-[10px] cursor-pointer shadow-inner border border-[var(--theme-border)]"
+                          title="Decrease scale for this destination code"
+                        >
+                          -
+                        </button>
+                        <input
+                          id={`dest-code-input-${idx}`}
+                          type="text"
+                          aria-label={`Destination code for flight ${idx + 1}`}
+                          title={flight.destinationCode || undefined}
+                          value={flight.destinationCode}
+                          onChange={(e) => updateFlightCell(idx, 'destinationCode', e.target.value)}
+                          onKeyDown={(e) => handleDestinationKeyDown(e, idx)}
+                          placeholder=""
+                          className="flex-1 min-w-0 h-6 bg-[var(--theme-input)] border border-[var(--theme-border)]/90 focus:border-amber-400 text-cyan-300 rounded-md px-1 py-0 text-xs font-mono font-bold placeholder:text-cyan-400/60 uppercase focus:outline-none shadow-inner"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const current = flight.destScale ?? 100;
+                            updateFlightCell(idx, 'destScale', Math.min(200, current + 10) as any);
+                          }}
+                          className="w-3.5 h-5 shrink-0 bg-[var(--theme-card-secondary)] hover:bg-amber-500 hover:text-[var(--theme-on-warning)] text-amber-500 rounded flex items-center justify-center font-black text-[10px] cursor-pointer shadow-inner border border-[var(--theme-border)]"
+                          title="Increase scale for this destination code"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Reorder and Delete Actions */}
+                    <div className="w-[76px] shrink-0 grid grid-cols-4 gap-0.5 items-center justify-items-center">
+                      <button
+                        type="button"
+                        onClick={() => handleMoveUp(idx)}
+                        disabled={idx === 0}
+                        className="p-0.5 rounded text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] disabled:opacity-20 hover:bg-[var(--theme-card-secondary)] transition-colors cursor-pointer"
+                        title="Move Flight Up"
+                      >
+                        <ArrowUp className="w-3 h-3" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleMoveDown(idx)}
+                        disabled={idx === state.flights.length - 1}
+                        className="p-0.5 rounded text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] disabled:opacity-20 hover:bg-[var(--theme-card-secondary)] transition-colors cursor-pointer"
+                        title="Move Flight Down"
+                      >
+                        <ArrowDown className="w-3 h-3" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleRefreshSingleFlight(idx)}
+                        className="p-0.5 rounded text-cyan-500 hover:text-cyan-400 hover:bg-cyan-500/15 transition-colors cursor-pointer"
+                        title={`Refresh Flight ${flight.flightNumber || (idx + 1)} from active feed`}
+                        aria-label={`Refresh Flight ${idx + 1}`}
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveRow(idx)}
+                        className="p-0.5 rounded text-[var(--theme-text-secondary)] hover:text-rose-500 hover:bg-rose-500/15 transition-colors cursor-pointer"
+                        title={`Remove Flight ${idx + 1}`}
+                        aria-label={`Remove Flight ${idx + 1}`}
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
                   </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+
+                  {/* Line 2: destination name, full width */}
+                  <div className="flex items-center gap-x-1.5">
+                    {/* Full Destination (automatic lookup with manual editing & Reset to Auto) */}
+                    <div className="flex items-center gap-1 flex-1 min-w-0">
+                      <input
+                        type="text"
+                        list={`dest-list-${idx}`}
+                        value={flight.fullDestination}
+                        onChange={(e) => updateFlightCell(idx, 'fullDestination', e.target.value)}
+                        placeholder=""
+                        aria-label={`Destination Name for flight ${idx + 1}`}
+                        title={flight.fullDestination || undefined}
+                        className={`flex-1 min-w-0 h-6 bg-[var(--theme-input)] border ${
+                          flight.isManualDestinationOverride
+                            ? 'border-amber-500/80 focus:border-amber-400'
+                            : 'border-[var(--theme-border)]/90 focus:border-amber-400'
+                        } rounded-md px-2 py-1 text-xs font-mono font-bold uppercase focus:outline-none shadow-inner ${
+                          isLight ? 'text-[#0F172A]' : 'text-amber-200'
+                        }`}
+                      />
+                      {flight.isManualDestinationOverride && (
+                        <button
+                          type="button"
+                          onClick={() => handleResetDestinationToAuto(idx)}
+                          className="h-6 px-1.5 rounded-md bg-[var(--theme-card-secondary)] hover:bg-[var(--theme-hover)] border border-[var(--theme-border)] text-amber-500 hover:text-amber-400 text-[10px] font-mono font-bold whitespace-nowrap flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
+                          title="Clear manual override and restore automatic destination lookup"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Reset to Auto</span>
+                        </button>
+                      )}
+                      <datalist id={`dest-list-${idx}`}>
+                        {Array.from(
+                          new Set(
+                            Object.values(APPROVED_DESTINATIONS).map((dest) =>
+                              dest.split(',')[0].trim()
+                            )
+                          )
+                        ).map((firstName) => (
+                          <option key={firstName} value={firstName} />
+                        ))}
+                      </datalist>
+                    </div>
+
+                  </div>
+                </div>
+              );
+            })}
+
+            {/* Inbound Flight Row: yellow highlight cell with standardized input dimensions */}
+            <div
+              data-placard-area="inbound-row"
+              className="placard-card-container flex items-center gap-1.5 rounded-lg border border-[#A8821B] border-t-2 bg-[var(--theme-card-secondary)] px-2 py-1.5 shadow-sm"
+            >
+              <PlacardAreaTag
+                areaId="inbound-row"
+                mode="GRID_TABLE"
+                guideEnabled={guideEnabled}
+                active={activeGuideArea === 'inbound-row'}
+              />
+              <div className="w-[68px] shrink-0 text-center font-black font-sans text-[10px] leading-tight text-[var(--theme-text)] uppercase">
+                Inbound Flight
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    inputMode="text"
+                    maxLength={6}
+                    value={state.inboundFlight || ''}
+                    onChange={(e) => {
+                      const cur = state.inboundFlight || '';
+                      const res = FlightNormalizationLookupService.sanitizeFlightKeystroke(e.target.value, cur);
+                      if (!res.accepted) {
+                        if (res.error) {
+                          setInboundError(res.error);
+                          setSaveToast(res.error);
+                          setTimeout(() => setSaveToast(null), 3000);
+                        }
+                        return;
+                      }
+                      setInboundError(null);
+                      updateGeneralField('inboundFlight', res.value);
+                    }}
+                    onPaste={(e) => {
+                      e.preventDefault();
+                      const pasted = e.clipboardData.getData('text');
+                      const cur = state.inboundFlight || '';
+                      const res = FlightNormalizationLookupService.handleFlightPaste(pasted, cur);
+                      if (!res.accepted) {
+                        const errMsg = res.error || 'Use 2 airline-code characters followed by 1–4 digits.';
+                        setInboundError(errMsg);
+                        setSaveToast(errMsg);
+                        setTimeout(() => setSaveToast(null), 3000);
+                        return;
+                      }
+                      setInboundError(null);
+                      updateGeneralField('inboundFlight', res.value);
+                    }}
+                    placeholder=""
+                    className="w-24 h-6 bg-[#FFFF00] text-black font-black font-mono text-xs px-2 py-0 rounded-md focus:outline-none shadow-sm placeholder-neutral-600 uppercase tracking-wider border border-amber-400 shrink-0"
+                    style={{ backgroundColor: '#FFFF00', color: '#000000' }}
+                  />
+                  {inboundConnectionsSummary && (
+                    <div className="placard-card-item h-7 px-2 py-0.5 bg-[var(--theme-card)] border border-cyan-500/40 rounded-md shadow-sm flex flex-col justify-center shrink-0 min-w-[120px]">
+                      <div className="flex items-center justify-between gap-2.5 leading-none">
+                        <span className="text-amber-400 font-semibold text-[10px] tracking-tight">Connections Found:</span>
+                        <span className="text-amber-300 font-mono font-bold text-[11px]">{inboundConnectionsSummary.count}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2.5 leading-none mt-1">
+                        <span className="text-cyan-400 font-semibold text-[10px] tracking-tight">Total Pax:</span>
+                        <span className="text-cyan-200 font-mono font-bold text-[11px]">{inboundConnectionsSummary.totalPax}</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+                {inboundError && (
+                  <span className="block text-[10px] font-mono font-semibold text-rose-500 leading-tight pt-0.5">
+                    {inboundError}
+                  </span>
+                )}
+              </div>
+            </div>
+            </div>
+          </div>
         </div>
       </div>
 
       {/* Secondary Controls: Unified Editable/Writable Placard Title & Remarks */}
       {isWindowMaximized && (
-        <div className="placard-card-container bg-[var(--theme-card)] border border-[var(--theme-border)] rounded-xl p-3 flex flex-wrap items-center gap-3 shadow-lg hover:shadow-xl transition-all duration-200 ease-in-out">
+        <div className="placard-card-container bg-[var(--theme-card)] border border-[var(--theme-border)] rounded-lg px-2 py-1.5 flex flex-wrap items-center gap-2 shadow-sm">
           {/* Unified Editable & Writable Placard Title / Type */}
-          <div className="flex items-center gap-2 flex-1 min-w-[280px]">
+          <div className="flex items-center gap-2 flex-1 min-w-[220px]">
             <div className="flex items-center gap-1.5 shrink-0">
-              <label className="text-[11px] font-mono font-bold text-[var(--theme-text-secondary)] uppercase shrink-0">
+              <label className="text-[10px] font-mono font-bold text-[var(--theme-text-secondary)] uppercase shrink-0">
                 Placard Title:
               </label>
               {DestinationLookupService.detectPlacardType(state.flights.map((f) => f.destinationCode)).hasSeparator && (
@@ -2946,7 +2969,7 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
                     headerTitle: val,
                   });
                 }}
-                className="bg-[var(--theme-card)] border-r border-[var(--theme-border)] px-2.5 py-1 text-amber-300 font-mono text-xs font-bold uppercase focus:outline-none cursor-pointer shrink-0"
+                className="bg-[var(--theme-card)] border-r border-[var(--theme-border)] px-2 py-0.5 text-amber-300 font-mono text-[11px] font-bold uppercase focus:outline-none cursor-pointer shrink-0"
                 title="Select preset title or edit/write custom text on the right"
               >
                 <option value="CONNECTION">CONNECTION</option>
@@ -2982,23 +3005,23 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
                   });
                 }}
                 placeholder="Edit or write custom title..."
-                className="w-full bg-transparent px-2.5 py-1 text-[var(--theme-text)] text-xs uppercase font-mono font-bold focus:outline-none"
+                className="w-full bg-transparent px-2 py-0.5 text-[var(--theme-text)] text-[11px] uppercase font-mono font-bold focus:outline-none"
                 title="Freely edit or write your custom placard header title"
               />
             </div>
           </div>
 
           {/* Operational Remarks */}
-          <div className="flex-1 flex items-center gap-2 min-w-[220px]">
-            <label className="text-[11px] font-mono font-bold text-[var(--theme-text-secondary)] uppercase shrink-0">
+          <div className="flex-1 flex items-center gap-2 min-w-[180px]">
+            <label className="text-[10px] font-mono font-bold text-[var(--theme-text-secondary)] uppercase shrink-0">
               Remarks:
             </label>
             <input
               type="text"
               value={state.remarks}
               onChange={(e) => updateGeneralField('remarks', e.target.value)}
-              placeholder="e.g. T3 CONCOURSE C PIER / GATE ESCORT"
-              className="w-full bg-[var(--theme-input)] border border-[var(--theme-border)] focus:border-amber-500 rounded-lg px-2.5 py-1 text-[var(--theme-text)] text-xs focus:outline-none font-mono"
+              placeholder=""
+              className="w-full bg-[var(--theme-input)] border border-[var(--theme-border)] focus:border-amber-500 rounded-lg px-2 py-0.5 text-[var(--theme-text)] text-[11px] focus:outline-none font-mono"
             />
           </div>
         </div>
@@ -3006,22 +3029,23 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
 
       {/* Saved Arrangements Below Placard Type & Remarks */}
       {isWindowMaximized && (
-        <div className="placard-card-container bg-[var(--theme-card)] border border-[var(--theme-border)] rounded-xl p-3 flex flex-col gap-2 shadow-lg hover:shadow-xl transition-all duration-200 ease-in-out">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-mono font-bold text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
-              <BookmarkCheck className="w-3.5 h-3.5 text-amber-400" />
-              SAVED ARRANGEMENTS (CLICK TO LOAD DIRECTLY)
+        <details className="placard-card-container bg-[var(--theme-card)] border border-[var(--theme-border)] rounded-lg px-2 py-1.5 shadow-sm">
+          <summary className="flex items-center justify-between cursor-pointer select-none text-[10px] font-mono font-bold text-amber-300 uppercase tracking-wider">
+            <span className="flex items-center gap-1.5">
+              <BookmarkCheck className="w-3 h-3 text-amber-400" />
+              Saved Arrangements (click to load)
             </span>
-            <span className="text-[10px] font-mono text-[var(--theme-text-secondary)]">
+            <span className="text-[10px] font-normal font-mono text-[var(--theme-text-secondary)]">
               {savedArrangementsList.length} saved
             </span>
-          </div>
+          </summary>
+          <div className="pt-1.5">
           {savedArrangementsList.length > 0 ? (
             <div className="flex flex-wrap items-center gap-2">
               {savedArrangementsList.map((arr) => (
                 <div
                   key={arr.id}
-                  className="placard-card-item flex items-center gap-1.5 bg-[var(--theme-input)] border border-cyan-500/40 hover:border-cyan-400 rounded-lg px-2.5 py-1 text-cyan-300 text-xs font-mono font-bold shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-200 ease-in-out"
+                  className="placard-card-item flex items-center gap-1.5 bg-[var(--theme-input)] border border-cyan-500/40 hover:border-cyan-400 rounded-md px-2 py-0.5 text-cyan-300 text-[10px] font-mono font-bold shadow-sm"
                 >
                   <button
                     type="button"
@@ -3051,18 +3075,19 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
               ))}
             </div>
           ) : (
-            <div className="text-[11px] font-mono text-[var(--theme-text-secondary)] italic py-0.5">
+            <div className="text-[10px] font-mono text-[var(--theme-text-secondary)] italic py-0.5">
               No saved arrangements yet. Click &quot;Save&quot; in the toolbar above to save current arrangement.
             </div>
           )}
-        </div>
+          </div>
+        </details>
       )}
 
       {/* NOTES (VERIFICATION / REFERENCE) - Matches user screenshot with Auto Pair feature */}
       {isWindowMaximized && (
-        <div className="placard-card-container bg-[var(--theme-card)] border border-[var(--theme-border)] rounded-xl p-3 sm:p-4 flex flex-col gap-2.5 shadow-lg hover:shadow-xl transition-all duration-200 ease-in-out">
+        <div className="placard-card-container bg-[var(--theme-card)] border border-[var(--theme-border)] rounded-lg px-2 py-1.5 flex flex-col gap-1.5 shadow-sm">
           <div className="flex items-center justify-between flex-wrap gap-2">
-            <div className="text-[11px] font-mono font-bold text-[var(--theme-text-secondary)] uppercase tracking-wider flex items-center gap-2">
+            <div className="text-[10px] font-mono font-bold text-[var(--theme-text-secondary)] uppercase tracking-wider flex items-center gap-2">
               <span>NOTES (VERIFICATION / REFERENCE)</span>
               {state.autoPairDestinations && (
                 <span className="text-[9px] font-mono font-black px-2 py-0.5 rounded bg-emerald-500/25 text-emerald-500 border border-emerald-500/50 uppercase">
@@ -3087,13 +3112,13 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
           <textarea
             value={state.notes || ''}
             onChange={(e) => handleNotesChange(e.target.value)}
-            placeholder="Type or paste verification notes or consecutive destinations here (e.g. COK, PER, MAA, BNE, MEL, NRT)..."
-            rows={5}
-            className="w-full bg-[var(--theme-input)] border border-[var(--theme-border)]/80 focus:border-amber-400 rounded-lg p-3 text-[var(--theme-text)] text-xs font-mono focus:outline-none resize-y min-h-[110px] leading-relaxed placeholder-[var(--theme-text-secondary)]/60 shadow-inner"
+            placeholder="Verification notes"
+            rows={2}
+            className="w-full bg-[var(--theme-input)] border border-[var(--theme-border)]/80 focus:border-amber-400 rounded-lg p-2 text-[var(--theme-text)] text-xs font-mono focus:outline-none resize-y min-h-[52px] leading-relaxed placeholder-[var(--theme-text-secondary)]/60 shadow-inner"
           />
 
           {state.autoPairDestinations && (
-            <div className="bg-[var(--theme-input)] border border-emerald-500/40 rounded-lg p-2.5 text-[11px] font-mono text-emerald-300 flex items-center justify-between gap-2 shadow-inner">
+            <div className="bg-[var(--theme-input)] border border-emerald-500/40 rounded-lg px-2 py-1.5 text-[10px] font-mono text-emerald-300 flex items-center justify-between gap-2 shadow-inner">
               <div className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-amber-400 shrink-0 animate-pulse" />
                 <span>

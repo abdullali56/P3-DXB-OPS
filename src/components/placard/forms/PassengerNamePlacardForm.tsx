@@ -9,15 +9,20 @@ import { DestinationLookupService } from '../../../services/DestinationLookupSer
 import { FlightNormalizationLookupService } from '../../../services/FlightNormalizationLookupService';
 import { useGlobalLiveFlights } from '../../../utils/liveFlightsStore';
 import { ShieldCheck, RotateCw } from 'lucide-react';
+import { PlacardAreaTag } from '../PlacardGuide';
 
 interface PassengerNamePlacardFormProps {
   state: PlacardFormState;
   onChange: (newState: PlacardFormState) => void;
+  guideEnabled?: boolean;
+  activeGuideArea?: string | null;
 }
 
 export const PassengerNamePlacardForm: React.FC<PassengerNamePlacardFormProps> = ({
   state,
   onChange,
+  guideEnabled = false,
+  activeGuideArea = null,
 }) => {
   const globalLiveFlights = useGlobalLiveFlights();
   const [outboundError, setOutboundError] = React.useState<string | null>(null);
@@ -235,7 +240,17 @@ export const PassengerNamePlacardForm: React.FC<PassengerNamePlacardFormProps> =
   };
 
   return (
-    <div className="flex flex-col gap-4 p-4 text-[var(--theme-text)] text-xs font-sans overflow-y-auto">
+    <div
+      data-placard-area="passenger-form"
+      className="flex flex-col gap-4 p-4 text-[var(--theme-text)] text-xs font-sans overflow-y-auto"
+    >
+      <PlacardAreaTag
+        areaId="passenger-form"
+        mode="PASSENGER_NAME"
+        guideEnabled={guideEnabled}
+        active={activeGuideArea === 'passenger-form'}
+        className="self-start"
+      />
       {/* Privacy Notice Banner */}
       <div className="placard-card-container bg-emerald-500/10 border border-emerald-500/40 rounded-xl p-3 flex items-start gap-2.5 text-[var(--theme-text)] shadow-lg hover:shadow-xl transition-all duration-200 ease-in-out">
         <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
@@ -417,8 +432,9 @@ export const PassengerNamePlacardForm: React.FC<PassengerNamePlacardFormProps> =
               <label className="block text-[10px] font-mono text-[var(--theme-text-secondary)] mb-0.5">Gate</label>
               <input
                 type="text"
+                maxLength={4}
                 value={flight.gate}
-                onChange={(e) => updateFlightField('gate', e.target.value)}
+                onChange={(e) => updateFlightField('gate', e.target.value.slice(0, 4))}
                 placeholder="e.g. A03"
                 className="w-full bg-[var(--theme-input)] border border-[var(--theme-border)] focus:border-cyan-500 rounded-lg px-2 py-1.5 text-[var(--theme-text)] font-mono text-xs uppercase focus:outline-none"
               />

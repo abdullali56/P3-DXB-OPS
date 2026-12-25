@@ -75,12 +75,9 @@
   /* =========================================================
      DXB OPS DARK (AOCC Control Room Night Shift)
      ========================================================= */
-  [data-theme='dxb-dark'],
+  :root[data-theme='dxb-dark'],
   body.theme-dxb-dark,
-  .theme-dxb-dark,
-  [data-theme='stealth'],
-  body.theme-stealth,
-  .theme-stealth {
+  body.theme-stealth {
     color-scheme: dark;
     --theme-background: #050B17;
     --theme-bg: #050B17;
@@ -116,9 +113,8 @@
   /* =========================================================
      DXB OPS LIGHT (AOCC Day Shift Light Theme)
      ========================================================= */
-  [data-theme='dxb-light'],
-  body.theme-dxb-light,
-  .theme-dxb-light {
+  :root[data-theme='dxb-light'],
+  body.theme-dxb-light {
     color-scheme: light;
     --theme-background: #F1F5F9;
     --theme-bg: #F1F5F9;
@@ -319,7 +315,7 @@ html[data-design-mode='true'] [data-design-selected='true']:not([data-design-stu
   .text-white,
   .text-slate-100,
   .text-slate-200
-):not(.placard-print-sheet):not(.placard-print-sheet *):not(.bg-rose-500):not(.bg-rose-500 *):not(.bg-rose-600):not(.bg-rose-600 *):not(.bg-red-600):not(.bg-red-600 *):not(.bg-emerald-600):not(.bg-emerald-600 *):not(.bg-blue-600):not(.bg-blue-600 *):not(.bg-indigo-600):not(.bg-indigo-600 *):not(.bg-cyan-600):not(.bg-cyan-600 *):not(.bg-sky-600):not(.bg-sky-600 *):not(.bg-pink-600):not(.bg-pink-600 *):not(.bg-purple-500):not(.bg-purple-500 *):not(.bg-purple-600):not(.bg-purple-600 *):not(.bg-amber-600):not(.bg-amber-600 *) {
+):not(.placard-print-sheet):not(.placard-print-sheet *):not(.bg-rose-500):not(.bg-rose-500 *):not(.bg-rose-600):not(.bg-rose-600 *):not(.bg-rose-700):not(.bg-rose-700 *):not(.bg-red-600):not(.bg-red-600 *):not(.bg-emerald-600):not(.bg-emerald-600 *):not(.bg-emerald-700):not(.bg-emerald-700 *):not(.bg-blue-600):not(.bg-blue-600 *):not(.bg-indigo-600):not(.bg-indigo-600 *):not(.bg-indigo-700):not(.bg-indigo-700 *):not(.bg-cyan-600):not(.bg-cyan-600 *):not(.bg-sky-600):not(.bg-sky-600 *):not(.bg-sky-700):not(.bg-sky-700 *):not(.bg-orange-700):not(.bg-orange-700 *):not(.bg-pink-600):not(.bg-pink-600 *):not(.bg-purple-500):not(.bg-purple-500 *):not(.bg-purple-600):not(.bg-purple-600 *):not(.bg-amber-600):not(.bg-amber-600 *) {
   color: var(--theme-text) !important;
 }
 
@@ -469,6 +465,13 @@ body:-webkit-full-screen {
   @page {
     size: A4 landscape;
     margin: 0;
+    /* Empty margin boxes take precedence over browser-generated print headers/footers */
+    @top-left { content: ""; }
+    @top-center { content: ""; }
+    @top-right { content: ""; }
+    @bottom-left { content: ""; }
+    @bottom-center { content: ""; }
+    @bottom-right { content: ""; }
   }
 
   body {

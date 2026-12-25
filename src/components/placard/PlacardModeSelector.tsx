@@ -5,6 +5,7 @@
 
 import React from 'react';
 import { PlacardMode, SavedArrangement } from '../../types/placard';
+import { PlacardAreaTag } from './PlacardGuide';
 import {
   User,
   Table,
@@ -17,6 +18,9 @@ interface PlacardModeSelectorProps {
   onSelectMode: (mode: PlacardMode) => void;
   savedArrangements?: SavedArrangement[];
   onSelectSavedArrangement?: (arrangement: SavedArrangement) => void;
+  experienceControls?: React.ReactNode;
+  guideEnabled?: boolean;
+  activeGuideArea?: string | null;
 }
 
 interface ModeItem {
@@ -46,13 +50,23 @@ export const PlacardModeSelector: React.FC<PlacardModeSelectorProps> = ({
   onSelectMode,
   savedArrangements = [],
   onSelectSavedArrangement,
+  experienceControls,
+  guideEnabled = false,
+  activeGuideArea = null,
 }) => {
   return (
     <nav
+      data-placard-area="mode-selector"
       className="flex items-center justify-between gap-2 p-1.5 bg-[var(--theme-toolbar)] border-b border-[var(--theme-border)] overflow-x-auto scrollbar-none shrink-0 select-none"
       aria-label="Placard Mode Selection"
     >
       <div className="flex items-center gap-1.5 flex-wrap">
+        <PlacardAreaTag
+          areaId="mode-selector"
+          mode={currentMode}
+          guideEnabled={guideEnabled}
+          active={activeGuideArea === 'mode-selector'}
+        />
         {MODES.map((mode) => {
           const isActive = currentMode === mode.id;
           return (
@@ -75,7 +89,9 @@ export const PlacardModeSelector: React.FC<PlacardModeSelectorProps> = ({
         })}
       </div>
 
-      {/* Saved Arrangements Quick List right next to Auto Placard Live Feed filter */}
+      {/* Right side: Classic / Guided switch and Saved Arrangements quick list */}
+      <div className="flex items-center gap-1.5 shrink-0">
+        {experienceControls}
       {savedArrangements.length > 0 && (
         <div className="relative group shrink-0">
           <button
@@ -106,6 +122,7 @@ export const PlacardModeSelector: React.FC<PlacardModeSelectorProps> = ({
           </div>
         </div>
       )}
+      </div>
     </nav>
   );
 };

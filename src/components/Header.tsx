@@ -388,7 +388,7 @@ const HeaderComponent: React.FC<HeaderProps> = ({
               <span className={`relative inline-flex rounded-full h-2 w-2 ${statusConfig.dotClass}`}></span>
             </span>
             <span className="font-bold hidden sm:inline">● {statusConfig.label}</span>
-            <span className="font-semibold opacity-90 hidden sm:inline text-[var(--theme-text-secondary)]">
+            <span className="font-semibold opacity-90 hidden sm:inline text-[var(--theme-text-secondary)] border-l border-[var(--theme-border)] pl-1.5">
               <HeaderSyncCountdown
                 isFetching={isFetching}
                 syncIntervalSeconds={syncIntervalSeconds}
@@ -401,10 +401,10 @@ const HeaderComponent: React.FC<HeaderProps> = ({
           </div>
 
           {/* Desktop/Tablet Connection Status & AODB Stream Sync Box */}
-          <div className="hidden lg:flex items-center gap-1.5">
+          <div className="hidden lg:flex items-center gap-2">
             <div
               onClick={onOpenDeveloperCenter || onRefresh}
-              className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-mono cursor-pointer transition-all ${statusConfig.pillClass}`}
+              className={`flex items-center gap-2 px-2.5 py-1 rounded-md border text-[11px] font-mono cursor-pointer transition-all ${statusConfig.pillClass}`}
               title={`Connection Monitoring: ${statusConfig.label}. Click to open Flight Diagnostics.`}
             >
               <span className="relative flex h-2 w-2">
@@ -424,7 +424,7 @@ const HeaderComponent: React.FC<HeaderProps> = ({
                 />
               </span>
               {syncCycle ? (
-                <span className="text-[10px] font-semibold border-l border-[var(--theme-border)] text-[var(--theme-text-secondary)] pl-1.5">
+                <span className="text-[10px] font-semibold border-l border-[var(--theme-border)] text-[var(--theme-text-secondary)] pl-2">
                   #{syncCycle}
                 </span>
               ) : null}
@@ -434,7 +434,7 @@ const HeaderComponent: React.FC<HeaderProps> = ({
               onClick={onRefresh}
               disabled={isFetching}
               title="Force Live Data Refresh (Prioritize Live Flight Feed)"
-              className="p-2 rounded-lg bg-[var(--theme-card-secondary)] hover:bg-[var(--theme-hover)] text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] border border-[var(--theme-border)] transition-colors disabled:opacity-50 cursor-pointer"
+              className="p-1.5 rounded-lg bg-[var(--theme-card-secondary)] hover:bg-[var(--theme-hover)] text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] border border-[var(--theme-border)] transition-colors disabled:opacity-50 cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? 'animate-spin text-amber-500' : ''}`} />
             </button>

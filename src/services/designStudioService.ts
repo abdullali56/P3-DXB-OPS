@@ -1349,6 +1349,7 @@ export function applyDesignThemeToDom(
     root.style.removeProperty('--design-radius-card');
     root.style.removeProperty('--design-radius-button');
     root.style.removeProperty('--design-shadow');
+    document.querySelectorAll<HTMLElement>('[data-dxb-app-wrapper]').forEach((el) => el.removeAttribute('style'));
     return;
   }
 
@@ -1379,6 +1380,11 @@ export function applyDesignThemeToDom(
   const hover = theme.colors.hover || (isDark ? mixHex(surface, primary, 0.86) : mixHex(surface, primary, 0.92));
   const selected = theme.colors.selected || (isDark ? mixHex(surface, primary, 0.74) : mixHex(surface, primary, 0.84));
   const onAccent = getContrastText(primary);
+  const appWrappers = Array.from(document.querySelectorAll<HTMLElement>('[data-dxb-app-wrapper]'));
+  const setThemeVar = (name: string, value: string) => {
+    root.style.setProperty(name, value);
+    appWrappers.forEach((el) => el.style.setProperty(name, value));
+  };
 
   root.setAttribute('data-design-active', 'true');
   root.setAttribute('data-theme', modeAttr);
@@ -1397,39 +1403,194 @@ export function applyDesignThemeToDom(
     body.classList.add('theme-dxb-light');
   }
 
-  root.style.setProperty('--theme-background', bg);
-  root.style.setProperty('--theme-bg', bg);
-  root.style.setProperty('--theme-surface', surface);
-  root.style.setProperty('--theme-card', surface);
-  root.style.setProperty('--theme-card-secondary', cardSecondary);
-  root.style.setProperty('--theme-panel', surface);
-  root.style.setProperty('--theme-border', border);
-  root.style.setProperty('--theme-text', text);
-  root.style.setProperty('--theme-text-secondary', textSecondary);
-  root.style.setProperty('--theme-secondary-text', textSecondary);
-  root.style.setProperty('--theme-accent', primary);
-  root.style.setProperty('--theme-secondary', secondary);
-  root.style.setProperty('--theme-tertiary', tertiary);
-  root.style.setProperty('--theme-neutral', neutral);
-  root.style.setProperty('--theme-hover', hover);
-  root.style.setProperty('--theme-selected', selected);
-  root.style.setProperty('--theme-header-bg', surface);
-  root.style.setProperty('--theme-badge-bg', cardSecondary);
-  root.style.setProperty('--theme-input-bg', surface);
-  root.style.setProperty('--theme-input', surface);
-  root.style.setProperty('--theme-toolbar', cardSecondary);
-  root.style.setProperty('--theme-table', surface);
-  root.style.setProperty('--theme-modal', surface);
-  root.style.setProperty('--theme-overlay', isDark ? 'rgba(0, 0, 0, 0.78)' : 'rgba(15, 23, 42, 0.35)');
-  root.style.setProperty('--theme-on-accent', onAccent);
-  root.style.setProperty('--theme-on-warning', '#0F172A');
+  setThemeVar('--theme-background', bg);
+  setThemeVar('--theme-bg', bg);
+  setThemeVar('--theme-surface', surface);
+  setThemeVar('--theme-card', surface);
+  setThemeVar('--theme-card-secondary', cardSecondary);
+  setThemeVar('--theme-panel', surface);
+  setThemeVar('--theme-border', border);
+  setThemeVar('--theme-text', text);
+  setThemeVar('--theme-text-secondary', textSecondary);
+  setThemeVar('--theme-secondary-text', textSecondary);
+  setThemeVar('--theme-accent', primary);
+  setThemeVar('--theme-secondary', secondary);
+  setThemeVar('--theme-tertiary', tertiary);
+  setThemeVar('--theme-neutral', neutral);
+  setThemeVar('--theme-hover', hover);
+  setThemeVar('--theme-selected', selected);
+  setThemeVar('--theme-header-bg', surface);
+  setThemeVar('--theme-badge-bg', cardSecondary);
+  setThemeVar('--theme-input-bg', surface);
+  setThemeVar('--theme-input', surface);
+  setThemeVar('--theme-toolbar', cardSecondary);
+  setThemeVar('--theme-table', surface);
+  setThemeVar('--theme-modal', surface);
+  setThemeVar('--theme-overlay', isDark ? 'rgba(0, 0, 0, 0.78)' : 'rgba(15, 23, 42, 0.35)');
+  setThemeVar('--theme-on-accent', onAccent);
+  setThemeVar('--theme-on-warning', '#0F172A');
 
-  root.style.setProperty('--design-headline-font', `'${theme.typography.headline}', system-ui, sans-serif`);
-  root.style.setProperty('--design-body-font', `'${theme.typography.body}', system-ui, sans-serif`);
-  root.style.setProperty('--design-mono-font', `'${theme.typography.mono}', ui-monospace, monospace`);
-  root.style.setProperty('--design-radius-card', `${theme.radius.card}px`);
-  root.style.setProperty('--design-radius-button', `${theme.radius.button}px`);
-  root.style.setProperty('--design-shadow', getShadowCssValue(theme.shadow.style, isDark));
+  setThemeVar('--design-headline-font', `'${theme.typography.headline}', system-ui, sans-serif`);
+  setThemeVar('--design-body-font', `'${theme.typography.body}', system-ui, sans-serif`);
+  setThemeVar('--design-mono-font', `'${theme.typography.mono}', ui-monospace, monospace`);
+  setThemeVar('--design-radius-card', `${theme.radius.card}px`);
+  setThemeVar('--design-radius-button', `${theme.radius.button}px`);
+  setThemeVar('--design-shadow', getShadowCssValue(theme.shadow.style, isDark));
+}
+
+export const DEFAULT_DESIGN_THEME_ID = 'builtin-dxb-light-mode-glass';
+
+const DXB_LIGHT_GLASS_LIGHT_VARIANT: DesignVariantTokens = {
+  primary: '#0066FF',
+  secondary: '#B63316',
+  tertiary: '#687D0D',
+  neutral: '#475569',
+  background: '#F6F7F9',
+  surface: '#FFFFFF',
+  text: '#0F172A',
+  textSecondary: '#333F53',
+  border: '#D2D7E0',
+  hover: '#E8F1FF',
+  selected: '#D1E3FF',
+  status: {
+    onTime: '#048159',
+    onTimeBg: '#ECFDF5',
+    warning: '#A95C04',
+    warningBg: '#FFFBEB',
+    critical: '#D41C44',
+    criticalBg: '#FFF1F2',
+    info: '#0276B1',
+    infoBg: '#F0F9FF',
+  },
+  tables: {
+    headerBg: '#F9FAFB',
+    headerText: '#333F53',
+    rowEvenBg: '#FBFBFC',
+    rowOddBg: '#FFFFFF',
+    rowHoverBg: '#E8F1FF',
+    border: '#D2D7E0',
+  },
+  cards: {
+    bg: '#FFFFFF',
+    border: '#D2D7E0',
+    title: '#0F172A',
+  },
+  badges: {
+    bg: '#E6F0FF',
+    text: '#0066FF',
+    border: '#9EBBE8',
+  },
+  buttons: {
+    primaryBg: '#0066FF',
+    primaryText: '#FFFFFF',
+    primaryHover: '#025BE1',
+    secondaryBg: '#FAFAFB',
+    secondaryText: '#0F172A',
+    secondaryHover: '#E8F1FF',
+  },
+};
+
+const DXB_LIGHT_GLASS_DARK_VARIANT: DesignVariantTokens = {
+  primary: '#297EFF',
+  secondary: '#E85F40',
+  tertiary: '#CDEC46',
+  neutral: '#94A3B8',
+  background: '#0B0F13',
+  surface: '#151B23',
+  text: '#F8FAFC',
+  textSecondary: '#C1CAD7',
+  border: '#303B4B',
+  hover: '#182B46',
+  selected: '#1B3761',
+  status: {
+    onTime: '#06CB8D',
+    onTimeBg: '#064E3B',
+    warning: '#D97706',
+    warningBg: '#451A03',
+    critical: '#EA5D7B',
+    criticalBg: '#4C0519',
+    info: '#49C1FD',
+    infoBg: '#0C4A6E',
+  },
+  tables: {
+    headerBg: '#282D35',
+    headerText: '#C1CAD7',
+    rowEvenBg: '#1E242C',
+    rowOddBg: '#151B23',
+    rowHoverBg: '#182B46',
+    border: '#303B4B',
+  },
+  cards: {
+    bg: '#151B23',
+    border: '#303B4B',
+    title: '#F8FAFC',
+  },
+  badges: {
+    bg: '#192D4B',
+    text: '#297EFF',
+    border: '#2E528A',
+  },
+  buttons: {
+    primaryBg: '#297EFF',
+    primaryText: '#0F172A',
+    primaryHover: '#4790FF',
+    secondaryBg: '#282D35',
+    secondaryText: '#F8FAFC',
+    secondaryHover: '#182B46',
+  },
+};
+
+/**
+ * Built-in DXB LIGHT MODE GLASS theme. Uses the exact DESIGN.md palette:
+ * mode dark, background #0B0F13, surface #151B23, text #F8FAFC, primary #297EFF.
+ */
+export const DXB_LIGHT_MODE_GLASS_THEME: DesignStudioTheme = {
+  id: DEFAULT_DESIGN_THEME_ID,
+  name: 'DXB LIGHT MODE GLASS',
+  style: 'Airport Modern',
+  isBuiltIn: true,
+  mode: 'dark',
+  seedColor: '#0066FF',
+  harmony: 'Fidelity',
+  colors: {
+    ...DXB_LIGHT_GLASS_DARK_VARIANT,
+    lightVariant: DXB_LIGHT_GLASS_LIGHT_VARIANT,
+    darkVariant: DXB_LIGHT_GLASS_DARK_VARIANT,
+  },
+  typography: {
+    headline: 'Plus Jakarta Sans',
+    body: 'Hanken Grotesk',
+    mono: 'JetBrains Mono',
+  },
+  radius: { card: 21, button: 23 },
+  spacing: 'comfortable',
+  shadow: { style: 'glass' },
+  wcagReport: evaluateThemeWcagAA(DXB_LIGHT_GLASS_DARK_VARIANT),
+  updatedAt: 1798081806335,
+};
+
+/**
+ * Switches a DESIGN.md theme to its saved light or dark variant, preserving the exact palette.
+ */
+export function applyDesignThemeMode(
+  theme: DesignStudioTheme,
+  mode: DesignThemeMode
+): DesignStudioTheme {
+  if (theme.mode === mode) return theme;
+  const lightVariant = theme.colors.lightVariant;
+  const darkVariant = theme.colors.darkVariant;
+  const targetVariant = mode === 'light' ? lightVariant : darkVariant;
+  if (!targetVariant) return switchThemeModeWithVariants(theme, mode);
+  return {
+    ...theme,
+    mode,
+    colors: {
+      ...targetVariant,
+      lightVariant: lightVariant || undefined,
+      darkVariant: darkVariant || undefined,
+    },
+    wcagReport: evaluateThemeWcagAA(targetVariant),
+  };
 }
 
 export function resolveThemeById(
@@ -1437,6 +1598,12 @@ export function resolveThemeById(
   userThemes: DesignStudioTheme[]
 ): DesignStudioTheme | null {
   if (!themeId) return null;
+  if (themeId === DXB_LIGHT_MODE_GLASS_THEME.id) {
+    return {
+      ...DXB_LIGHT_MODE_GLASS_THEME,
+      colors: { ...DXB_LIGHT_MODE_GLASS_THEME.colors },
+    };
+  }
   return (
     userThemes.find((t) => t.id === themeId) ||
     BUILTIN_DESIGN_THEMES.find((t) => t.id === themeId) ||

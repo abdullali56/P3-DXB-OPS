@@ -29,6 +29,13 @@ export class PlacardPrintService {
         @page {
           size: A4 landscape;
           margin: 0;
+          /* Empty margin boxes take precedence over browser-generated print headers/footers */
+          @top-left { content: ""; }
+          @top-center { content: ""; }
+          @top-right { content: ""; }
+          @bottom-left { content: ""; }
+          @bottom-center { content: ""; }
+          @bottom-right { content: ""; }
         }
 
         /* Completely collapse all web app UI elements from print flow so they occupy 0px height */
@@ -154,8 +161,21 @@ export class PlacardPrintService {
 
     setPlacardPrintPayload(payload);
 
+    // Blank the document title while printing so the browser print header
+    // does not show the app name. Restore it after the print dialog closes.
+    const previousTitle = document.title;
+    document.title = '';
+    const restoreTitle = () => {
+      if (document.title !== previousTitle) {
+        document.title = previousTitle;
+      }
+      window.removeEventListener('afterprint', restoreTitle);
+    };
+    window.addEventListener('afterprint', restoreTitle);
+
     setTimeout(() => {
       window.print();
+      restoreTitle();
     }, 250);
   }
 }

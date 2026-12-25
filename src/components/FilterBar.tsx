@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { AirlineFilter, DayFilter, DxbRawFlight, ShiftType, TerminalFilter } from '../types/flight';
 import { useDXBTheme } from '../utils/themeSystem';
 import {
+  compareFlightCountdown,
   formatCustomCountdown,
   getCountdownTierStyle,
   getFlightCountdown,
@@ -108,8 +109,8 @@ export const FilterBar: React.FC<FilterBarProps> = ({
     const arrivals: DxbRawFlight[] = [];
     const departures: DxbRawFlight[] = [];
     const perSideLimit = 6;
+    const matched: DxbRawFlight[] = [];
     for (const flight of suggestionFlights) {
-      if (arrivals.length >= perSideLimit && departures.length >= perSideLimit) break;
       const flightNumber = (flight.flightNumber || '').trim().toUpperCase();
       const compactFlight = flightNumber.replace(/[^A-Z0-9]/g, '');
       if (!compactFlight) continue;
@@ -129,6 +130,16 @@ export const FilterBar: React.FC<FilterBarProps> = ({
       const matchesFlightNumber = compactFlight.includes(compact);
       const matchesText = haystack.includes(raw);
       if (!matchesFlightNumber && !matchesText) continue;
+      matched.push(flight);
+    }
+    // Match the live feed order: nearest active operation first, then later and completed flights.
+    // Deduplication below then keeps the nearest active flight for each flight number and side.
+    matched.sort((a, b) => compareFlightCountdown(a, b, nowMs));
+    for (const flight of matched) {
+      if (arrivals.length >= perSideLimit && departures.length >= perSideLimit) break;
+      const flightNumber = (flight.flightNumber || '').trim().toUpperCase();
+      const compactFlight = flightNumber.replace(/[^A-Z0-9]/g, '');
+      if (!compactFlight) continue;
       const isArrival = isArrivalFlight(flight);
       const key = `${compactFlight}-${flight.arrivalDepartureFlag || flight.aviation || ''}`;
       if (seen.has(key)) continue;
@@ -138,7 +149,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
       else departures.push(flight);
     }
     return { arrivals, departures, all: [...arrivals, ...departures] };
-  }, [localQuery, suggestionFlights]);
+  }, [localQuery, suggestionFlights, nowMs]);
 
   const suggestions = suggestionGroups.all;
 

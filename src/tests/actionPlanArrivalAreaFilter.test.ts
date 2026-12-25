@@ -18,6 +18,8 @@ import {
   OperationsFollowUpCenter,
   getArrivalAreaForGate,
 } from '../components/operations/OperationsFollowUpCenter';
+import { buildActionPlanFlightSearchResults } from '../utils/actionPlanFlightSearch';
+import { ActionPlanFlightSearchDropdown } from '../components/operations/ActionPlanFlightSearchDropdown';
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) {
@@ -640,7 +642,261 @@ async function runTests() {
     );
   }
 
-  console.log('\n[Result] ALL 10 ACTION PLAN LIVE-ARRIVAL & AREA FILTER TESTS PASSED!\n');
+  // ------------------------------------------------------------------
+  // Test 11: Search Matching (origin, short flight number) and Live Countdown Tick
+  // ------------------------------------------------------------------
+  console.log('\n[Test 11] Search Matching and Live Countdown Tick');
+  {
+    const plan = makeActionPlan({
+      id: 'AP-SEARCH-838',
+      inboundFlight: 'EK0838',
+      origin: 'BAH',
+      destination: 'BOM',
+      destinationName: 'Mumbai',
+      outboundFlight: 'EK0502',
+      classJ: 7,
+      classY: 17,
+      paxCount: 24,
+      statusText: 'RUSH',
+      rushPax: 24,
+    });
+    const liveBeforeArrival = makeLiveArrival({
+      aodbUniqueField: 'AODB-ARR-EK838-20261209',
+      flightNumber: 'EK838',
+      origin_iata: 'BAH',
+      originName: 'Bahrain',
+      flightStatus: 'Estimated',
+      scheduledOnblockTime: `${TEST_DATE}T14:15:00+04:00`,
+      estimatedOnBlockTime: `${TEST_DATE}T14:15:00+04:00`,
+      actualLandingTime: undefined,
+      actualOnBlockTime: undefined,
+    });
+    const nowBefore = Date.parse(`${TEST_DATE}T13:30:00+04:00`);
+    const enrichedBefore = enrichActionPlanRecords([plan], [liveBeforeArrival], undefined, {
+      nowMs: nowBefore,
+    });
+    assertEqual(
+      enrichedBefore[0].liveCountdownLabel,
+      'Arrives in 45m',
+      'Active arrival shows live countdown (Arrives in 45m)'
+    );
+    assertEqual(enrichedBefore[0].liveCountdownTier, 'YELLOW', 'Arrival within 60m uses YELLOW tier');
+
+    const liveArrived = makeLiveArrival({
+      aodbUniqueField: 'AODB-ARR-EK838-20261209',
+      flightNumber: 'EK838',
+      origin_iata: 'BAH',
+      originName: 'Bahrain',
+      flightStatus: 'Arrived',
+      scheduledOnblockTime: `${TEST_DATE}T14:15:00+04:00`,
+      estimatedOnBlockTime: `${TEST_DATE}T14:15:00+04:00`,
+      actualLandingTime: `${TEST_DATE}T14:05:00+04:00`,
+      actualOnBlockTime: `${TEST_DATE}T14:10:00+04:00`,
+    });
+    const nowAfter = Date.parse(`${TEST_DATE}T14:40:00+04:00`);
+    const enrichedAfter = enrichActionPlanRecords([plan], [liveArrived], undefined, {
+      nowMs: nowAfter,
+    });
+    assertEqual(
+      enrichedAfter[0].liveCountdownLabel,
+      'Arrived 30m ago',
+      'Arrived flight counts up (Arrived 30m ago)'
+    );
+    assertEqual(enrichedAfter[0].liveCountdownTier, 'GREEN', 'Arrived flight uses GREEN tier');
+
+    const base = {
+      lifecycleTab: 'ALL' as const,
+      arrivalAreaFilter: 'ALL' as const,
+      connectionStatusFilter: 'ALL',
+      ittFilter: false,
+      escortFilter: false,
+      columnFilters: DEFAULT_COL_FILTERS,
+    };
+    const search = (searchQuery: string) =>
+      filterAndCountEnrichedActionPlans(enrichedBefore, { ...base, searchQuery });
+    assertEqual(search('bah').filteredItems.length, 1, 'Search "bah" finds EK0838 from origin BAH');
+    assertEqual(search('ek838').filteredItems.length, 1, 'Search "ek838" finds EK0838 (normalized)');
+    assertEqual(search('EK838').filteredItems.length, 1, 'Search "EK838" finds EK0838');
+    assertEqual(search('838').filteredItems.length, 1, 'Search "838" finds EK0838');
+    assertEqual(search('ek838 bah').filteredItems.length, 1, 'Search "ek838 bah" matches all tokens');
+    assertEqual(search('ek838 zzz').filteredItems.length, 0, 'Search "ek838 zzz" rejects non-matching token');
+  }
+
+  // ------------------------------------------------------------------
+  // Test 12: Flight Search Dropdown Aggregation
+  // ------------------------------------------------------------------
+  console.log('\n[Test 12] Flight Search Dropdown Aggregation');
+  {
+    const plans = [
+      makeActionPlan({ id: 'AP-838-1', inboundFlight: 'EK0838', origin: 'BAH', outboundFlight: 'EK0502', destination: 'BOM', classF: 0, classW: 0, classJ: 0, classY: 1, paxCount: 1, statusText: 'MISCONNECT', rushPax: 1 }),
+      makeActionPlan({ id: 'AP-838-2', inboundFlight: 'EK0838', origin: 'BAH', outboundFlight: 'EK0572', destination: 'CCU', classF: 0, classW: 0, classJ: 0, classY: 10, paxCount: 10, statusText: 'RUSH', rushPax: 10 }),
+      makeActionPlan({ id: 'AP-838-3', inboundFlight: 'EK0838', origin: 'BAH', outboundFlight: 'EK0330', destination: 'MNL', classF: 0, classW: 0, classJ: 7, classY: 17, paxCount: 24, statusText: 'RUSH', rushPax: 24 }),
+      makeActionPlan({ id: 'AP-838-4', inboundFlight: 'EK0838', origin: 'BAH', outboundFlight: 'EK0566', destination: 'BLR', classF: 0, classW: 0, classJ: 0, classY: 2, paxCount: 2, statusText: 'CONNECT', rushPax: 0 }),
+      makeActionPlan({ id: 'AP-838-5', inboundFlight: 'EK0838', origin: 'BAH', outboundFlight: 'EK0181', destination: 'BRU', classF: 0, classW: 0, classJ: 0, classY: 3, paxCount: 3, statusText: 'CONNECT', rushPax: 0 }),
+    ];
+    const nowMs = Date.parse(`${TEST_DATE}T13:30:00+04:00`);
+    const liveArrival = makeLiveArrival({
+      aodbUniqueField: 'AODB-ARR-EK838-20261209',
+      flightNumber: 'EK838',
+      origin_iata: 'BAH',
+      originName: 'Bahrain',
+      flightStatus: 'Estimated',
+      scheduledOnblockTime: `${TEST_DATE}T14:15:00+04:00`,
+      estimatedOnBlockTime: `${TEST_DATE}T14:15:00+04:00`,
+      actualLandingTime: undefined,
+      actualOnBlockTime: undefined,
+    });
+    const liveOnlyDeparture = makeLiveArrival({
+      aodbUniqueField: 'AODB-DEP-EK999-20261209',
+      flightNumber: 'EK999',
+      arrivalDepartureFlag: 'D',
+      aviation: 'departure',
+      origin_iata: 'DXB',
+      originName: 'Dubai',
+      destination_iata: 'LHR',
+      destinationName: 'London',
+      gateNumber: 'B12',
+      aircraftParkingPosition: 'F10',
+      flightStatus: 'Scheduled',
+      scheduledOnblockTime: undefined,
+      estimatedOnBlockTime: undefined,
+      actualLandingTime: undefined,
+      actualOnBlockTime: undefined,
+      scheduledoffblockTime: `${TEST_DATE}T15:00:00+04:00`,
+      estimatedOffBlockTime: `${TEST_DATE}T15:00:00+04:00`,
+    });
+    const enriched = enrichActionPlanRecords(plans, [liveArrival, liveOnlyDeparture], undefined, {
+      nowMs,
+    });
+
+    const byBah = buildActionPlanFlightSearchResults({
+      enrichedItems: enriched,
+      liveFlights: [liveArrival, liveOnlyDeparture],
+      query: 'bah',
+      nowMs,
+    });
+    assertEqual(byBah.length, 1, 'Search "bah" returns one arrival result');
+    const ek838 = buildActionPlanFlightSearchResults({
+      enrichedItems: enriched,
+      liveFlights: [liveArrival, liveOnlyDeparture],
+      query: 'ek838',
+      nowMs,
+    }).find((item) => item.key === 'ARR|EK0838');
+    assert(ek838, 'EK0838 arrival result exists');
+    assertEqual(ek838.connections, 5, 'EK0838 groups 5 connections');
+    assertEqual(ek838.misconnect, 1, 'EK0838 counts 1 misconnect');
+    assertEqual(ek838.rush, 2, 'EK0838 counts 2 rush');
+    assertEqual(ek838.connect, 2, 'EK0838 counts 2 connect');
+    assertEqual(ek838.rushPax, 35, 'EK0838 sums rush pax to 35');
+    assertEqual(ek838.classF, 0, 'EK0838 sums F class to 0');
+    assertEqual(ek838.classJ, 7, 'EK0838 sums J class to 7');
+    assertEqual(ek838.classW, 0, 'EK0838 sums W class to 0');
+    assertEqual(ek838.classY, 33, 'EK0838 sums Y class to 33');
+    assertEqual(ek838.totalPax, 40, 'EK0838 sums total pax to 40');
+    assertEqual(ek838.inActionPlan, true, 'EK0838 is marked in Action Plan');
+    assertEqual(ek838.hasLiveMatch, true, 'EK0838 has a live match');
+    assertEqual(ek838.countdownLabel, 'Arrives in 45m', 'EK0838 shows live countdown');
+    assertEqual(ek838.planId, 'AP-838-1', 'EK0838 links to its first matching plan row');
+
+    const ek502 = buildActionPlanFlightSearchResults({
+      enrichedItems: enriched,
+      liveFlights: [liveArrival, liveOnlyDeparture],
+      query: 'ek502',
+      nowMs,
+    });
+    assertEqual(ek502.length, 1, 'Search "ek502" returns one departure result');
+    assertEqual(ek502[0].direction, 'DEP', 'ek502 is grouped as a departure');
+    assertEqual(ek502[0].connections, 1, 'ek502 has 1 connection');
+
+    const liveOnly = buildActionPlanFlightSearchResults({
+      enrichedItems: enriched,
+      liveFlights: [liveArrival, liveOnlyDeparture],
+      query: 'ek999',
+      nowMs,
+    });
+    assertEqual(liveOnly.length, 1, 'Live-only flight EK999 appears in results');
+    assertEqual(liveOnly[0].inActionPlan, false, 'Live-only flight marked not in Action Plan');
+    assertEqual(liveOnly[0].planId, null, 'Live-only flight has no plan row to open');
+    assertEqual(liveOnly[0].hasLiveMatch, true, 'Live-only flight has live data');
+    assertEqual(liveOnly[0].direction, 'DEP', 'Live-only flight keeps departure role');
+  }
+
+  // ------------------------------------------------------------------
+  // Test 13: Stale Plan Date Detection, Dropdown Dates, and Warning Render
+  // ------------------------------------------------------------------
+  console.log('\n[Test 13] Stale Plan Date Detection and Warning');
+  {
+    const todayDxb = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Dubai',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+    const stalePlan = makeActionPlan({
+      id: 'AP-STALE-838',
+      inboundFlight: 'EK0838',
+      origin: 'BAH',
+      outboundFlight: 'EK0502',
+      destination: 'BOM',
+      sta: '14:15',
+      etaAta: '14:15',
+      date: '2020-01-01',
+      inboundOperationalDate: '2020-01-01',
+    });
+    const liveToday = makeLiveArrival({
+      aodbUniqueField: 'AODB-ARR-EK838-TODAY',
+      flightNumber: 'EK838',
+      origin_iata: 'BAH',
+      originName: 'Bahrain',
+      flightStatus: 'Estimated',
+      scheduledOnblockTime: `${todayDxb}T14:15:00+04:00`,
+      estimatedOnBlockTime: `${todayDxb}T14:15:00+04:00`,
+      actualLandingTime: undefined,
+      actualOnBlockTime: undefined,
+    });
+    const nowMs = Date.parse(`${todayDxb}T13:30:00+04:00`);
+    const enrichedStale = enrichActionPlanRecords([stalePlan], [liveToday], undefined, { nowMs });
+    assertEqual(
+      enrichedStale[0].matchedLiveOperationalDateIso,
+      todayDxb,
+      'Stale plan row records the matched live operational date'
+    );
+    assertEqual(enrichedStale[0].isStalePlanDate, true, 'Different plan date and live date is flagged stale');
+    const enrichedUnmatched = enrichActionPlanRecords(
+      [makeActionPlan({ id: 'AP-NOMATCH', inboundFlight: 'EK0999', origin: 'BAH' })],
+      [],
+      undefined,
+      { nowMs }
+    );
+    assertEqual(enrichedUnmatched[0].matchedLiveOperationalDateIso, null, 'No live match keeps live date null');
+    assertEqual(enrichedUnmatched[0].isStalePlanDate, false, 'No live match does not raise a stale-date flag');
+
+    const staleResults = buildActionPlanFlightSearchResults({
+      enrichedItems: enrichedStale,
+      liveFlights: [liveToday],
+      query: 'ek838',
+      nowMs,
+    });
+    assertEqual(staleResults[0].planDateIso, '2020-01-01', 'Dropdown result carries the plan date');
+    assertEqual(staleResults[0].matchedLiveDateIso, todayDxb, 'Dropdown result carries the matched live date');
+    assertEqual(staleResults[0].isStaleDate, true, 'Dropdown result flags the date mismatch');
+
+    const dropdownHtml = renderToStaticMarkup(
+      React.createElement(ActionPlanFlightSearchDropdown, {
+        id: 'test-stale-results',
+        results: staleResults,
+        totalCount: staleResults.length,
+        activeIndex: 0,
+        onHover: () => {},
+        onSelect: () => {},
+      })
+    );
+    assert(dropdownHtml.includes('Plan date'), 'Dropdown shows the plan date label');
+    assert(dropdownHtml.includes('Live'), 'Dropdown shows the matched live date label');
+    assert(dropdownHtml.includes('Different day'), 'Dropdown shows the stale-date warning chip');
+  }
+
+  console.log('\n[Result] ALL 13 ACTION PLAN LIVE-ARRIVAL & AREA FILTER TESTS PASSED!\n');
 }
 
 runTests().catch((err) => {

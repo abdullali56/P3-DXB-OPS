@@ -9,7 +9,7 @@ import { matchesFlightNumberQuery, normalizeFlightNumber } from '../services/ecc
 import { FlightNormalizationLookupService } from '../services/FlightNormalizationLookupService';
 import { normalizeGateCode } from '../services/GateSynchronizationService';
 import { resolveArrivalMapping } from './standGateMapping';
-import { formatDxbTime, isCompletedFlight } from './flightUtils';
+import { formatDxbTime, getCurrentDxbDateString, getFlightCountdown, isCompletedFlight, type CountdownTier } from './flightUtils';
 import { resolveActionPlanLegDate, resolveSelectedFlightOperationalDate } from './flightActionPlanSelector';
 
 export type ActionPlanArrivalAreaLabel =
@@ -67,6 +67,10 @@ export interface EnrichedActionPlanItem {
   effectiveBayGateDisplay: string;
   effectiveStatus: string;
   effectiveStatusBadgeText: string;
+  liveCountdownLabel: string;
+  liveCountdownTier: CountdownTier | null;
+  matchedLiveOperationalDateIso: string | null;
+  isStalePlanDate: boolean;
   effectiveSta: string;
   effectiveEta: string;
   effectiveAta: string | null;
@@ -75,6 +79,7 @@ export interface EnrichedActionPlanItem {
   arrivalAreaKey: ActionPlanArrivalAreaKey;
   isArrivalCompleted: boolean;
   isArrivalCancelled: boolean;
+  isDepartureDeparted: boolean;
   lifecycleStatus: 'ACTIVE' | 'COMPLETED' | 'ARCHIVED';
   isLiveGateOverridingPlan: boolean;
   liveAreaStatusNote: string;
@@ -507,6 +512,7 @@ export interface LiveArrivalIndex {
   liveArrivals: DxbRawFlight[];
   byUniqueId: Map<string, DxbRawFlight>;
   byFlightKeyAndDate: Map<string, DxbRawFlight[]>;
+  byFlightKey: Map<string, DxbRawFlight[]>;
 }
 
 export function buildLiveArrivalIndex(liveFlights: DxbRawFlight[]): LiveArrivalIndex {
@@ -516,6 +522,7 @@ export function buildLiveArrivalIndex(liveFlights: DxbRawFlight[]): LiveArrivalI
 
   const byUniqueId = new Map<string, DxbRawFlight>();
   const byFlightKeyAndDate = new Map<string, DxbRawFlight[]>();
+  const byFlightKey = new Map<string, DxbRawFlight[]>();
 
   for (const flight of liveArrivals) {
     const recordIds = [
@@ -543,9 +550,55 @@ export function buildLiveArrivalIndex(liveFlights: DxbRawFlight[]): LiveArrivalI
     } else {
       byFlightKeyAndDate.set(compositeKey, [flight]);
     }
+    const existingKey = byFlightKey.get(strictKey.canonicalKey);
+    if (existingKey) {
+      existingKey.push(flight);
+    } else {
+      byFlightKey.set(strictKey.canonicalKey, [flight]);
+    }
   }
 
-  return { liveArrivals, byUniqueId, byFlightKeyAndDate };
+  return { liveArrivals, byUniqueId, byFlightKeyAndDate, byFlightKey };
+}
+
+function addDaysToIsoDate(isoDate: string, deltaDays: number): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return isoDate;
+  const [y, m, d] = isoDate.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + deltaDays)).toISOString().slice(0, 10);
+}
+
+/**
+ * When the Action Plan date is stale, use the live operational day around today:
+ * today first, then the latest past day (yesterday), then the earliest future day (tomorrow).
+ * Dates outside this window never match, so historical live records stay excluded.
+ */
+function selectLiveOperationalWindowArrivals(flights: DxbRawFlight[]): DxbRawFlight[] {
+  if (!flights.length) return [];
+  const today = getCurrentDxbDateString();
+  const yesterday = addDaysToIsoDate(today, -1);
+  const tomorrow = addDaysToIsoDate(today, 1);
+  const byDate = new Map<string, DxbRawFlight[]>();
+  for (const flight of flights) {
+    const dateKey = resolveSelectedFlightOperationalDate(flight).isoDate;
+    const list = byDate.get(dateKey);
+    if (list) {
+      list.push(flight);
+    } else {
+      byDate.set(dateKey, [flight]);
+    }
+  }
+  const todayList = byDate.get(today);
+  if (todayList && todayList.length > 0) return todayList;
+  const pastDates = Array.from(byDate.keys())
+    .filter((key) => key >= yesterday && key < today)
+    .sort()
+    .reverse();
+  if (pastDates.length > 0) return byDate.get(pastDates[0]) || [];
+  const futureDates = Array.from(byDate.keys())
+    .filter((key) => key > today && key <= tomorrow)
+    .sort();
+  if (futureDates.length > 0) return byDate.get(futureDates[0]) || [];
+  return [];
 }
 
 /**
@@ -598,7 +651,12 @@ export function matchActionPlanToLiveArrival(
   }
 
   const planDateIso = resolveActionPlanInboundOperationalDateIso(plan);
-  const candidates = index.byFlightKeyAndDate.get(`${planKey.canonicalKey}|${planDateIso}`);
+  let candidates = index.byFlightKeyAndDate.get(`${planKey.canonicalKey}|${planDateIso}`);
+  if (!candidates || candidates.length === 0) {
+    const allForKey = index.byFlightKey.get(planKey.canonicalKey) || [];
+    const windowCandidates = selectLiveOperationalWindowArrivals(allForKey);
+    candidates = windowCandidates.length > 0 ? windowCandidates : undefined;
+  }
   if (!candidates || candidates.length === 0) {
     return { matchedFlight: null, matchTier: 'NONE' };
   }
@@ -619,12 +677,13 @@ export function enrichActionPlanRecords(
   plans: ActionPlanRecord[],
   liveFlights: DxbRawFlight[] = [],
   connectionRecordMap?: Map<string, CentralConnectionRecord>,
-  options?: { feedUnavailable?: boolean }
+  options?: { feedUnavailable?: boolean; nowMs?: number }
 ): EnrichedActionPlanItem[] {
   if (!Array.isArray(plans) || plans.length === 0) return [];
 
   const index = buildLiveArrivalIndex(liveFlights);
   const feedUnavailable = Boolean(options?.feedUnavailable);
+  const nowMs = options?.nowMs ?? Date.now();
 
   return plans.map((plan) => {
     const strictInKey = extractStrictCanonicalFlightKey(plan.inboundFlight);
@@ -691,12 +750,22 @@ export function enrichActionPlanRecords(
         matchedConn?.isDepartureDeparted || plan.isDepartureDeparted
       );
       const lifecycleStatus: 'ACTIVE' | 'COMPLETED' | 'ARCHIVED' =
-        matchedConn?.lifecycleStatus ||
-        (isArrivalCompleted && isDepartureDeparted ? 'COMPLETED' : 'ACTIVE');
+        isArrivalCompleted && isDepartureDeparted
+          ? 'COMPLETED'
+          : matchedConn?.lifecycleStatus || 'ACTIVE';
 
-      const effectiveStatusBadgeText = matchedConn?.inboundCountdown
-        ? `${effectiveStatus} · ${matchedConn.inboundCountdown}`
-        : effectiveStatus;
+      const liveCountdown = getFlightCountdown(matchedFlight, nowMs);
+      const liveCountdownLabel = liveCountdown.rawLabel;
+      const matchedLiveOperationalDateIso = resolveSelectedFlightOperationalDate(matchedFlight).isoDate;
+      const isStalePlanDate = Boolean(
+        matchedLiveOperationalDateIso &&
+          inboundOperationalDateIso &&
+          matchedLiveOperationalDateIso !== inboundOperationalDateIso
+      );
+      const effectiveStatusBadgeText =
+        liveCountdownLabel && liveCountdownLabel !== '—' && liveCountdownLabel !== 'Cancelled'
+          ? `${effectiveStatus} · ${liveCountdownLabel}`
+          : effectiveStatus;
 
       const planClassifiedArea = resolveUnifiedArrivalClassification(
         parsedPlanBayGate.stand,
@@ -726,6 +795,10 @@ export function enrichActionPlanRecords(
         effectiveBayGateDisplay,
         effectiveStatus,
         effectiveStatusBadgeText,
+        liveCountdownLabel,
+        liveCountdownTier: liveCountdown.tier,
+        matchedLiveOperationalDateIso,
+        isStalePlanDate,
         effectiveSta,
         effectiveEta,
         effectiveAta,
@@ -734,6 +807,7 @@ export function enrichActionPlanRecords(
         arrivalAreaKey: areaResolution.areaKey,
         isArrivalCompleted,
         isArrivalCancelled,
+        isDepartureDeparted,
         lifecycleStatus,
         isLiveGateOverridingPlan,
         liveAreaStatusNote: `Live ${effectiveStatus}: ${effectiveBayGateDisplay} (${areaResolution.resolvedArrivalArea})`,
@@ -792,6 +866,10 @@ export function enrichActionPlanRecords(
       effectiveBayGateDisplay,
       effectiveStatus,
       effectiveStatusBadgeText: unavailableText,
+      liveCountdownLabel: '',
+      liveCountdownTier: null,
+      matchedLiveOperationalDateIso: null,
+      isStalePlanDate: false,
       effectiveSta: extractShortTimeToken(plan.sta),
       effectiveEta: extractShortTimeToken(plan.etaAta || plan.inboundEta),
       effectiveAta: null,
@@ -800,6 +878,7 @@ export function enrichActionPlanRecords(
       arrivalAreaKey: fallbackResolution.areaKey,
       isArrivalCompleted: cachedInboundCompleted,
       isArrivalCancelled: false,
+      isDepartureDeparted: Boolean(matchedConn?.isDepartureDeparted || plan.isDepartureDeparted),
       lifecycleStatus,
       isLiveGateOverridingPlan: false,
       liveAreaStatusNote: unavailableText,
@@ -848,33 +927,54 @@ function matchesBaseCriteriaWithoutFacets(
     return false;
   }
 
-  const q = criteria.searchQuery.trim().toUpperCase();
-  if (q) {
-    const matchesIn =
-      (plan.inboundFlight || '').toUpperCase().includes(q) ||
-      item.canonicalInboundFlight.toUpperCase().includes(q);
-    const matchesOut = (plan.outboundFlight || '').toUpperCase().includes(q);
-    const matchesDest = (plan.destination || '').toUpperCase().includes(q);
-    const matchesDestName = (plan.destinationName || '').toUpperCase().includes(q);
-    const matchesOutboundGate = (plan.outboundBayGate || plan.outboundGate || '').toUpperCase().includes(q);
-    const matchesInboundBayGate = item.effectiveBayGateDisplay.toUpperCase().includes(q);
-    const matchesArea = item.resolvedArrivalArea.toUpperCase().includes(q);
-    const matchesAssignee = (plan.staffAssigned || '').toUpperCase().includes(q);
-    if (
-      !matchesIn &&
-      !matchesOut &&
-      !matchesDest &&
-      !matchesDestName &&
-      !matchesOutboundGate &&
-      !matchesInboundBayGate &&
-      !matchesArea &&
-      !matchesAssignee
-    ) {
-      return false;
-    }
-  }
+  if (!matchesActionPlanSearchQuery(item, criteria.searchQuery)) return false;
 
   return true;
+}
+
+/**
+ * Shared Action Plan search: every space-split token must match at least one field.
+ * Flight tokens use normalized matching (ek838 -> EK0838), and origin is searchable.
+ */
+export function formatActionPlanDateLabel(isoDate?: string | null): string {
+  if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return '—';
+  return `${resolveActionPlanLegDate(undefined, undefined, isoDate).formattedDate} ${isoDate.slice(0, 4)}`;
+}
+
+export function matchesActionPlanSearchQuery(item: EnrichedActionPlanItem, query: string): boolean {
+  const tokens = query.trim().toUpperCase().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return true;
+  const { plan } = item;
+  const live = item.matchedLiveArrival;
+  const fields = [
+    plan.inboundFlight,
+    plan.outboundFlight,
+    plan.origin,
+    plan.destination,
+    plan.destinationName,
+    plan.inboundBayGate,
+    plan.outboundBayGate,
+    plan.outboundGate,
+    item.effectiveBayGateDisplay,
+    item.resolvedArrivalArea,
+    plan.staffAssigned,
+    live?.origin_iata,
+    live?.originName,
+    live?.destination_iata,
+    live?.destinationName,
+  ]
+    .filter((value): value is string => Boolean(value))
+    .map((value) => value.toUpperCase());
+
+  return tokens.every((token) => {
+    if (
+      matchesFlightNumberQuery(plan.inboundFlight, token) ||
+      matchesFlightNumberQuery(plan.outboundFlight, token)
+    ) {
+      return true;
+    }
+    return fields.some((field) => field.includes(token));
+  });
 }
 
 /**

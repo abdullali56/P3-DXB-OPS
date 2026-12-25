@@ -202,6 +202,61 @@ async function runTests(): Promise<void> {
   assertEqual(detail.selectedConnection?.inbound.gateDisplay, 'B18', 'Inbound uses authorized live gate');
   assertEqual(detail.selectedConnection?.outbound.gateDisplay, 'A12', 'Outbound uses authorized live gate');
 
+  // 2b. Stale plan date: strict date missing, today's live match reported with a mismatch flag
+  console.log('\n[2b] Stale Plan Date Inspector Dates');
+  ECCOperationsService.clearActionPlans();
+  ECCOperationsService.importActionPlan([
+    {
+      id: 'ap-stale-1',
+      inboundFlight: 'EK0838',
+      origin: 'BAH',
+      sta: '12:15',
+      etaAta: '12:35',
+      outboundFlight: 'EK0502',
+      destination: 'BOM',
+      std: '13:15',
+      etdCtd: '13:15',
+      paxCount: 1,
+      classY: 1,
+      connTime: '00:40',
+      connectionMinutes: 40,
+      statusText: 'MISCONNECT',
+      date: '2020-01-01',
+    },
+  ]);
+  const todayDxb = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Dubai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+  const staleLiveArrival = makeFlight({
+    flightNumber: 'EK838',
+    origin_iata: 'BAH',
+    originName: 'Bahrain',
+    scheduledOnblockTime: `${todayDxb}T12:15:00+04:00`,
+    estimatedOnBlockTime: `${todayDxb}T12:15:00+04:00`,
+    actualLandingTime: `${todayDxb}T12:10:00+04:00`,
+    actualOnBlockTime: `${todayDxb}T12:12:00+04:00`,
+    flightStatus: 'Arrived',
+    gateNumber: 'B12',
+    aircraftParkingPosition: 'B17',
+  });
+  const stalePlan = ECCOperationsService.getActionPlans().find((p) => p.id === 'ap-stale-1')!;
+  const staleDetail = selectActionPlanConnectionDetail(
+    stalePlan,
+    [staleLiveArrival],
+    Date.parse(`${todayDxb}T13:30:00+04:00`)
+  );
+  assertEqual(staleDetail.planDateIso, '2020-01-01', 'Inspector reports the Action Plan date');
+  assertEqual(staleDetail.matchedLiveDateIso, todayDxb, 'Inspector reports the matched live flight date');
+  assertEqual(staleDetail.isStalePlanDate, true, 'Inspector flags the stale plan date mismatch');
+  assertEqual(
+    staleDetail.selectedConnection?.inbound.liveInboundFound,
+    true,
+    'Inspector attaches the live flight from the current operational window'
+  );
+
   // 3. Light Mode Pink Removal & Theme Compliance
   console.log('\n[3] Light Mode Pink Removal, Sticky CSS & Compliance Audit');
   const followUpSrc = fs.readFileSync(

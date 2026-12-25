@@ -297,6 +297,54 @@ export function extractDateAndDay(rawTimeOrDate?: string, fallbackDate: string =
   };
 }
 
+function getLiveFlightDateKeyForWindow(flight: DxbRawFlight, isArrival: boolean): string {
+  const isoStr = isArrival
+    ? flight.scheduledOnblockTime || flight.estimatedOnBlockTime || flight.actualOnBlockTime || flight.actualLandingTime
+    : flight.scheduledoffblockTime || flight.estimatedOffBlockTime || flight.actualOffBlockTime || flight.actualTakeOffTime;
+  return isoStr ? getDxbDateKey(isoStr) : '';
+}
+
+/**
+ * Picks live flights for the current operational window when the Action Plan date is stale:
+ * today first, then yesterday, then tomorrow. Older or later dates never match.
+ */
+function selectLiveOperationalWindowFlights(
+  flights: DxbRawFlight[],
+  isArrival: boolean
+): DxbRawFlight[] {
+  if (!flights.length) return [];
+  const today = getDxbDateKey(new Date().toISOString());
+  const [y, m, d] = today.split('-').map(Number);
+  if (!y || !m || !d) return [];
+  const addDays = (delta: number) =>
+    new Date(Date.UTC(y, m - 1, d + delta)).toISOString().slice(0, 10);
+  const yesterday = addDays(-1);
+  const tomorrow = addDays(1);
+  const byDate = new Map<string, DxbRawFlight[]>();
+  for (const flight of flights) {
+    const dateKey = getLiveFlightDateKeyForWindow(flight, isArrival);
+    if (!dateKey) continue;
+    const list = byDate.get(dateKey);
+    if (list) {
+      list.push(flight);
+    } else {
+      byDate.set(dateKey, [flight]);
+    }
+  }
+  const todayList = byDate.get(today);
+  if (todayList && todayList.length > 0) return todayList;
+  const pastDates = Array.from(byDate.keys())
+    .filter((key) => key >= yesterday && key < today)
+    .sort()
+    .reverse();
+  if (pastDates.length > 0) return byDate.get(pastDates[0]) || [];
+  const futureDates = Array.from(byDate.keys())
+    .filter((key) => key > today && key <= tomorrow)
+    .sort();
+  if (futureDates.length > 0) return byDate.get(futureDates[0]) || [];
+  return [];
+}
+
 /**
  * Strict Date-Aware Matcher:
  * Verifies that a candidate flight in live telemetry matches the expected Action Plan operational date/day.
@@ -1964,6 +2012,7 @@ export class ECCOperationsService {
         f.actualLandingTime;
       return Boolean(arrivalDateTime && getDxbDateKey(arrivalDateTime) === currentDxbDate);
     });
+    const windowArrivalFallback = selectLiveOperationalWindowFlights(allCandidates, true);
     const arrivalCandidates =
       targetDateOrDay && currentShiftArrivalCandidates.length > 0
         ? currentShiftArrivalCandidates
@@ -1971,6 +2020,8 @@ export class ECCOperationsService {
         ? datedArrivalCandidates
         : currentDateArrivalCandidates.length > 0
         ? currentDateArrivalCandidates
+        : windowArrivalFallback.length > 0
+        ? windowArrivalFallback
         : targetDateOrDay && allCandidates.length === 1
         ? allCandidates
         : [];
@@ -2068,7 +2119,7 @@ export class ECCOperationsService {
 
     // Fast O(1) candidate lookup
     const allCandidates = this.liveDeparturesIndex.get(normOut) || [];
-    const departureCandidates = targetDateOrDay
+    let departureCandidates = targetDateOrDay
       ? allCandidates.filter((f) => isFlightDateMatch(f, targetExtracted, false))
       : allCandidates;
 
@@ -2100,6 +2151,13 @@ export class ECCOperationsService {
     }
 
     if (departureCandidates.length === 0) {
+      const windowDepartureFallback = selectLiveOperationalWindowFlights(allCandidates, false);
+      if (windowDepartureFallback.length > 0) {
+        departureCandidates = windowDepartureFallback;
+      }
+    }
+
+    if (departureCandidates.length === 0) {
       return {
         isDeparted: false,
         status: 'NOT_IN_FEED',
@@ -2107,17 +2165,14 @@ export class ECCOperationsService {
       };
     }
 
-    // Check if departure flight status indicates departed
+    // Check if departure flight status indicates departed.
+    // "Gate Closed" is a pre-departure status and must not count as departed.
     const checkDepartureCompleted = (f: DxbRawFlight): boolean => {
       const status = (f.flightStatus || '').toUpperCase();
       const remarks = (f.flightRemarksCode || '').toUpperCase();
       const textA = (f.flightStatusTextA || '').toUpperCase();
 
-      if (
-        status.includes('DEPARTED') ||
-        status.includes('AIRBORNE') ||
-        status.includes('CLOSED')
-      ) {
+      if (status.includes('DEPARTED') || status.includes('AIRBORNE')) {
         return true;
       }
       if (remarks === 'DEP') {

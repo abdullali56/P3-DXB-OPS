@@ -5,6 +5,7 @@
 
 import { useEffect, useState } from 'react';
 import type { DesignStudioTheme } from '../types/designStudio';
+import { DEFAULT_DESIGN_THEME_ID } from '../services/designStudioService';
 
 export type UserTheme = 'dxb-light' | 'dxb-dark';
 export type AppTheme = UserTheme;
@@ -12,6 +13,7 @@ export type AppTheme = UserTheme;
 export type AppFontFamily = 'jakarta' | 'inter' | 'space' | 'plex';
 export type AppDensity = 'compact' | 'comfortable' | 'spacious';
 export type AppAccentColor = 'amber' | 'emerald' | 'sky' | 'gold' | 'rose' | 'violet';
+export type PlacardExperienceMode = 'classic' | 'guided';
 
 export interface UserLayoutPreferences {
   accentColor?: AppAccentColor;
@@ -123,7 +125,9 @@ export function createDefaultUserPreferences(userId: string): UserPreferences {
       fontFamily: 'jakarta',
       density: 'comfortable',
     },
-    workspacePreferences: {},
+    workspacePreferences: {
+      activeDesignThemeId: DEFAULT_DESIGN_THEME_ID,
+    },
   };
 }
 
@@ -138,9 +142,15 @@ function sanitizePreferencesRecord(userId: string, raw: any): UserPreferences {
       ...defaults.layoutPreferences,
       ...(raw.layoutPreferences && typeof raw.layoutPreferences === 'object' ? raw.layoutPreferences : {}),
     },
-    workspacePreferences: {
-      ...(raw.workspacePreferences && typeof raw.workspacePreferences === 'object' ? raw.workspacePreferences : {}),
-    },
+    workspacePreferences: (() => {
+      const ws: Record<string, any> = {
+        ...(raw.workspacePreferences && typeof raw.workspacePreferences === 'object' ? raw.workspacePreferences : {}),
+      };
+      if (!ws.baseThemeExplicit && (ws.activeDesignThemeId === null || ws.activeDesignThemeId === undefined)) {
+        ws.activeDesignThemeId = DEFAULT_DESIGN_THEME_ID;
+      }
+      return ws;
+    })(),
   };
 }
 
@@ -372,6 +382,42 @@ export const UserPreferencesStore = {
         workspacePreferences: {
           ...(current.workspacePreferences || {}),
           selectedArrivalAreas: cleanAreas,
+        },
+      },
+      userId
+    );
+  },
+
+  getPlacardExperienceMode: (userId?: string): PlacardExperienceMode => {
+    const prefs = UserPreferencesStore.getUserPreferences(userId);
+    return prefs.workspacePreferences?.placardExperienceMode === 'guided' ? 'guided' : 'classic';
+  },
+
+  setPlacardExperienceMode: (mode: PlacardExperienceMode, userId?: string): UserPreferences => {
+    const current = UserPreferencesStore.getUserPreferences(userId);
+    return UserPreferencesStore.updateUserPreferences(
+      {
+        workspacePreferences: {
+          ...(current.workspacePreferences || {}),
+          placardExperienceMode: mode === 'guided' ? 'guided' : 'classic',
+        },
+      },
+      userId
+    );
+  },
+
+  getPlacardGuideEnabled: (userId?: string): boolean => {
+    const prefs = UserPreferencesStore.getUserPreferences(userId);
+    return prefs.workspacePreferences?.placardGuideEnabled === true;
+  },
+
+  setPlacardGuideEnabled: (enabled: boolean, userId?: string): UserPreferences => {
+    const current = UserPreferencesStore.getUserPreferences(userId);
+    return UserPreferencesStore.updateUserPreferences(
+      {
+        workspacePreferences: {
+          ...(current.workspacePreferences || {}),
+          placardGuideEnabled: enabled === true,
         },
       },
       userId

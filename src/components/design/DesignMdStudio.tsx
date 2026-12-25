@@ -44,6 +44,7 @@ import {
   applyDesignThemeToDom,
   BODY_FONT_OPTIONS,
   BUILTIN_DESIGN_THEMES,
+  DXB_LIGHT_MODE_GLASS_THEME,
   downloadDesignMdFile,
   generateSmartTheme,
   getContrastText,
@@ -127,7 +128,7 @@ export const DesignMdStudio: React.FC<DesignMdStudioProps> = ({
   // Draft theme state for AI Generator & live preview
   const [draftTheme, setDraftTheme] = useState<DesignStudioTheme>(() => {
     const initialThemes = UserPreferencesStore.getUserDesignThemes(activeUserId);
-    return resolveThemeById(activeDesignThemeId, initialThemes) || { ...BUILTIN_DESIGN_THEMES[0] };
+    return resolveThemeById(activeDesignThemeId, initialThemes) || { ...DXB_LIGHT_MODE_GLASS_THEME };
   });
   const draftThemeRef = useRef<DesignStudioTheme>(draftTheme);
   draftThemeRef.current = draftTheme;
@@ -142,7 +143,7 @@ export const DesignMdStudio: React.FC<DesignMdStudioProps> = ({
 
   // DESIGN.md raw markdown editor state
   const [markdownText, setMarkdownText] = useState<string>(() =>
-    serializeThemeToDesignMd(BUILTIN_DESIGN_THEMES[0])
+    serializeThemeToDesignMd(DXB_LIGHT_MODE_GLASS_THEME)
   );
   const [markdownStatus, setMarkdownStatus] = useState<{
     type: 'ok' | 'error';
@@ -195,7 +196,7 @@ export const DesignMdStudio: React.FC<DesignMdStudioProps> = ({
     const nextUserThemes = UserPreferencesStore.getUserDesignThemes(activeUserId);
     setUserThemes(nextUserThemes);
     if (studioView !== 'editor' && !isDesignMode) {
-      const resolved = resolveThemeById(activeDesignThemeId, nextUserThemes) || BUILTIN_DESIGN_THEMES[0];
+      const resolved = resolveThemeById(activeDesignThemeId, nextUserThemes) || DXB_LIGHT_MODE_GLASS_THEME;
       setDraftTheme(resolved);
     }
   }, [activeUserId, activeDesignThemeId, studioView, isDesignMode]);
@@ -300,6 +301,10 @@ export const DesignMdStudio: React.FC<DesignMdStudioProps> = ({
           const updated = UserPreferencesStore.saveUserDesignTheme(theme, activeUserId);
           setUserThemes(updated);
         }
+        UserPreferencesStore.updateUserPreferences(
+          { workspacePreferences: { activeDesignThemeMode: theme.mode, baseThemeExplicit: false } },
+          activeUserId
+        );
         UserPreferencesStore.setActiveDesignThemeId(theme.id, activeUserId);
         applyDesignThemeToDom(theme, effectiveTheme);
         setDraftTheme(theme);
@@ -311,13 +316,17 @@ export const DesignMdStudio: React.FC<DesignMdStudioProps> = ({
     [activeUserId, effectiveTheme, guardUpdate, showToast]
   );
 
-  // Reset back to default DXB OPS Light/Dark
+  // Reset back to default DXB LIGHT MODE GLASS theme
   const handleResetToDefault = useCallback(() => {
     guardUpdate('handleResetToDefault', () => {
-      UserPreferencesStore.setActiveDesignThemeId(null, activeUserId);
-      applyDesignThemeToDom(null, effectiveTheme);
+      UserPreferencesStore.setWorkspacePreferences(
+        { baseThemeExplicit: false, activeDesignThemeMode: DXB_LIGHT_MODE_GLASS_THEME.mode },
+        activeUserId
+      );
+      UserPreferencesStore.setActiveDesignThemeId(DXB_LIGHT_MODE_GLASS_THEME.id, activeUserId);
+      applyDesignThemeToDom(DXB_LIGHT_MODE_GLASS_THEME, effectiveTheme);
       setIsDesignMode(false);
-      showToast('Restored default DXB OPS theme');
+      showToast('Restored default DXB LIGHT MODE GLASS theme');
     });
   }, [activeUserId, effectiveTheme, guardUpdate, showToast]);
 
@@ -370,7 +379,7 @@ export const DesignMdStudio: React.FC<DesignMdStudioProps> = ({
   }, [handleOpenInEditor, userThemes.length]);
 
   const activeAppliedTheme = useMemo(
-    () => resolveThemeById(activeDesignThemeId, userThemes) || BUILTIN_DESIGN_THEMES[0],
+    () => resolveThemeById(activeDesignThemeId, userThemes) || DXB_LIGHT_MODE_GLASS_THEME,
     [activeDesignThemeId, userThemes]
   );
 
@@ -1177,9 +1186,10 @@ export const DesignMdStudio: React.FC<DesignMdStudioProps> = ({
               {/* Theme Library (All 20 Presets) */}
               <div className="space-y-2">
                 <div className="px-1 text-xs font-bold uppercase tracking-wider text-[var(--theme-text-secondary)]">
-                  Theme Library ({BUILTIN_DESIGN_THEMES.length} Styles)
+                  Theme Library ({BUILTIN_DESIGN_THEMES.length + 1} Styles)
                 </div>
                 <div className="space-y-2">
+                  {renderThemeCard(DXB_LIGHT_MODE_GLASS_THEME, false)}
                   {BUILTIN_DESIGN_THEMES.map((t) => renderThemeCard(t, false))}
                 </div>
               </div>

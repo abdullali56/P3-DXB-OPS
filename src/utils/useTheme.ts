@@ -3,19 +3,20 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { UserTheme, useUserPreferences } from './userPreferencesStore';
+import { useContext } from 'react';
+import { DXBThemeContext } from './themeSystem';
+import { UserTheme } from './userPreferencesStore';
 
 export function useEffectiveTheme(): {
   themeSetting: UserTheme;
   effectiveTheme: UserTheme;
   isLight: boolean;
 } {
-  const preferences = useUserPreferences();
-  const themeSetting: UserTheme = preferences.theme === 'dxb-dark' ? 'dxb-dark' : 'dxb-light';
+  const { themeSetting, effectiveTheme, isLight } = useContext(DXBThemeContext);
 
   return {
     themeSetting,
-    effectiveTheme: themeSetting,
-    isLight: themeSetting === 'dxb-light',
+    effectiveTheme,
+    isLight,
   };
 }

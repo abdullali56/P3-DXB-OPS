@@ -64,10 +64,10 @@ export const AoccFilterGrid: React.FC<AoccFilterGridProps> = ({
         };
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <span
-          className={`text-[11px] font-mono font-bold uppercase px-2.5 py-1 rounded-lg border flex items-center gap-1.5 shrink-0 shadow-sm w-fit ${tone.headerBadge}`}
+          className={`text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-md border flex items-center gap-1 shrink-0 shadow-sm w-fit ${tone.headerBadge}`}
           title={badgeTitle}
         >
           {icon}
@@ -92,14 +92,14 @@ export const AoccFilterGrid: React.FC<AoccFilterGridProps> = ({
       <div
         role="group"
         aria-label={`${title} filter options`}
-        className={`flight-card-container grid ${columnsClassName} gap-1.5 p-1.5 rounded-lg border shadow-lg bg-[var(--theme-toolbar)] border-[var(--theme-border)] w-full`}
+        className={`flight-card-container grid ${columnsClassName} gap-1 p-1 rounded-md border shadow-sm bg-[var(--theme-toolbar)] border-[var(--theme-border)] w-full`}
       >
         {/* ALL Card */}
         <button
           type="button"
           onClick={onSelectAll}
           aria-pressed={isAllSelected}
-          className={`flight-feed-interactive px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer flex items-center justify-between gap-1.5 select-none min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
+          className={`flight-feed-interactive px-2 py-1 text-[11px] font-semibold rounded-md transition-colors cursor-pointer flex items-center justify-between gap-1 select-none min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--theme-surface)] ${
             isAllSelected
               ? tone.activeButton
               : 'text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] hover:bg-[var(--theme-hover)] border border-[var(--theme-border)] bg-[var(--theme-card)]'
@@ -125,7 +125,7 @@ export const AoccFilterGrid: React.FC<AoccFilterGridProps> = ({
             </span>
           </span>
           <span
-            className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono shrink-0 ${
+            className={`text-[9px] px-1 py-0 rounded-full font-mono shrink-0 ${
               isAllSelected
                 ? tone.activeCountPill
                 : 'bg-[var(--theme-badge-bg)] text-[var(--theme-text-secondary)] font-medium'
@@ -146,7 +146,7 @@ export const AoccFilterGrid: React.FC<AoccFilterGridProps> = ({
               type="button"
               onClick={() => onToggleItem(item.id)}
               aria-pressed={isSelected}
-              className={`flight-feed-interactive px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer flex items-center justify-between gap-1.5 select-none min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
+              className={`flight-feed-interactive px-2 py-1 text-[11px] font-semibold rounded-md transition-colors cursor-pointer flex items-center justify-between gap-1 select-none min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--theme-surface)] ${
                 isSelected
                   ? tone.activeButton
                   : 'text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] hover:bg-[var(--theme-hover)] border border-[var(--theme-border)] bg-[var(--theme-card)]'
@@ -168,7 +168,7 @@ export const AoccFilterGrid: React.FC<AoccFilterGridProps> = ({
                 </span>
               </span>
               <span
-                className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono shrink-0 ${
+                className={`text-[9px] px-1 py-0 rounded-full font-mono shrink-0 ${
                   isSelected
                     ? tone.activeCountPill
                     : 'bg-[var(--theme-badge-bg)] text-[var(--theme-text-secondary)] font-medium'

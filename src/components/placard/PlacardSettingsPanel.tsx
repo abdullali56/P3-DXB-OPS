@@ -347,14 +347,14 @@ export const PlacardSettingsPanel: React.FC<PlacardSettingsPanelProps> = ({
                 <div>
                   <div className="flex items-center justify-between text-[11px] text-[var(--theme-text-secondary)] mb-1">
                     <span>Dest Code Width:</span>
-                    <span className="text-amber-300 font-bold">{settings.colWidthDestCode || 112}px</span>
+                    <span className="text-amber-300 font-bold">{settings.colWidthDestCode || 320}px</span>
                   </div>
                   <input
                     type="range"
                     min={70}
-                    max={220}
+                    max={460}
                     step={2}
-                    value={settings.colWidthDestCode || 112}
+                    value={settings.colWidthDestCode || 320}
                     onChange={(e) => updateSetting('colWidthDestCode', parseInt(e.target.value, 10))}
                     className="w-full accent-amber-500 cursor-pointer h-1.5 bg-[var(--theme-card-secondary)] rounded-lg"
                   />
@@ -381,14 +381,14 @@ export const PlacardSettingsPanel: React.FC<PlacardSettingsPanelProps> = ({
                 <div>
                   <div className="flex items-center justify-between text-[11px] text-[var(--theme-text-secondary)] mb-1">
                     <span>Gate Width:</span>
-                    <span className="text-amber-300 font-bold">{settings.colWidthGate || 80}px</span>
+                    <span className="text-amber-300 font-bold">{Math.min(settings.colWidthGate || 52, 64)}px</span>
                   </div>
                   <input
                     type="range"
-                    min={50}
-                    max={160}
+                    min={40}
+                    max={64}
                     step={2}
-                    value={settings.colWidthGate || 80}
+                    value={Math.min(settings.colWidthGate || 52, 64)}
                     onChange={(e) => updateSetting('colWidthGate', parseInt(e.target.value, 10))}
                     className="w-full accent-amber-500 cursor-pointer h-1.5 bg-[var(--theme-card-secondary)] rounded-lg"
                   />
@@ -418,9 +418,9 @@ export const PlacardSettingsPanel: React.FC<PlacardSettingsPanelProps> = ({
                   type="button"
                   onClick={() =>
                     handleApplyPreset({
-                      colWidthDestCode: 112,
+                      colWidthDestCode: 320,
                       colWidthFlightNum: 135,
-                      colWidthGate: 80,
+                      colWidthGate: 56,
                       colWidthPaxInfo: 192,
                     })
                   }
@@ -434,7 +434,7 @@ export const PlacardSettingsPanel: React.FC<PlacardSettingsPanelProps> = ({
                     handleApplyPreset({
                       colWidthDestCode: 90,
                       colWidthFlightNum: 110,
-                      colWidthGate: 70,
+                      colWidthGate: 56,
                       colWidthPaxInfo: 260,
                     })
                   }
@@ -448,7 +448,7 @@ export const PlacardSettingsPanel: React.FC<PlacardSettingsPanelProps> = ({
                     handleApplyPreset({
                       colWidthDestCode: 80,
                       colWidthFlightNum: 100,
-                      colWidthGate: 60,
+                      colWidthGate: 52,
                       colWidthPaxInfo: 320,
                     })
                   }

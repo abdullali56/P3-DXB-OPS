@@ -468,7 +468,8 @@ export function findLiveFlightForOperationalLeg(
   operationalDateIso: string,
   direction: 'A' | 'D',
   allFlights: DxbRawFlight[],
-  nowMs = Date.now()
+  nowMs = Date.now(),
+  options?: { allowOperationalWindowFallback?: boolean }
 ): DxbRawFlight | null {
   const identity = resolveCanonicalFlightIdentity(flightNumber);
   if (!identity || !Array.isArray(allFlights) || allFlights.length === 0) return null;
@@ -482,7 +483,7 @@ export function findLiveFlightForOperationalLeg(
     fullFlightNumber: identity.compactFlight,
   };
 
-  const candidates = allFlights.filter((f) => {
+  let candidates = allFlights.filter((f) => {
     const isMatchDir =
       direction === 'A'
         ? f.arrivalDepartureFlag === 'A' || f.aviation === 'arrival'
@@ -493,6 +494,38 @@ export function findLiveFlightForOperationalLeg(
     const legDate = resolveSelectedFlightOperationalDate(f).isoDate;
     return !operationalDateIso || legDate === operationalDateIso;
   });
+
+  if (candidates.length === 0 && options?.allowOperationalWindowFallback) {
+    const matchingFlights = allFlights.filter((f) => {
+      const isMatchDir =
+        direction === 'A'
+          ? f.arrivalDepartureFlag === 'A' || f.aviation === 'arrival'
+          : f.arrivalDepartureFlag === 'D' || f.aviation === 'departure';
+      return isMatchDir && isExactCanonicalFlightMatch(f, parsedQuery);
+    });
+    if (matchingFlights.length > 0) {
+      const today = getCurrentDxbDateString();
+      const shiftIsoDate = (iso: string, delta: number) => {
+        const [year, month, day] = iso.split('-').map(Number);
+        return new Date(Date.UTC(year, month - 1, day + delta)).toISOString().slice(0, 10);
+      };
+      const byDate = new Map<string, DxbRawFlight[]>();
+      for (const flight of matchingFlights) {
+        const dateKey = resolveSelectedFlightOperationalDate(flight).isoDate;
+        const list = byDate.get(dateKey);
+        if (list) list.push(flight);
+        else byDate.set(dateKey, [flight]);
+      }
+      const windowOrder = [today, shiftIsoDate(today, -1), shiftIsoDate(today, 1)];
+      for (const dateKey of windowOrder) {
+        const list = byDate.get(dateKey);
+        if (list && list.length > 0) {
+          candidates = list;
+          break;
+        }
+      }
+    }
+  }
 
   if (candidates.length === 0) return null;
   if (candidates.length === 1) return candidates[0];
@@ -1350,14 +1383,16 @@ export function selectFlightActionPlanRecords(
       inboundDate.isoDate,
       'A',
       allFlights,
-      nowMs
+      nowMs,
+      { allowOperationalWindowFallback: true }
     );
     const liveOutbound = findLiveFlightForOperationalLeg(
       conn.outboundFlight,
       outboundDate.isoDate,
       'D',
       allFlights,
-      nowMs
+      nowMs,
+      { allowOperationalWindowFallback: true }
     );
 
     const inboundPresentation = resolveInboundTimingPresentation(
@@ -1526,6 +1561,9 @@ export interface ActionPlanConnectionDetailResult {
   inboundFlightKey: string;
   operationalDateIso: string;
   operationalDateLabel: string;
+  planDateIso: string;
+  matchedLiveDateIso: string | null;
+  isStalePlanDate: boolean;
   totalConnections: number;
   totalPassengers: number;
   urgentCount: number;
@@ -1548,6 +1586,9 @@ export function selectActionPlanConnectionDetail(
       inboundFlightKey: '',
       operationalDateIso: '',
       operationalDateLabel: '',
+      planDateIso: '',
+      matchedLiveDateIso: null,
+      isStalePlanDate: false,
       totalConnections: 0,
       totalPassengers: 0,
       urgentCount: 0,
@@ -1622,14 +1663,16 @@ export function selectActionPlanConnectionDetail(
       inboundDate.isoDate,
       'A',
       allFlights,
-      nowMs
+      nowMs,
+      { allowOperationalWindowFallback: true }
     );
     const liveOutbound = findLiveFlightForOperationalLeg(
       conn.outboundFlight,
       outboundDate.isoDate,
       'D',
       allFlights,
-      nowMs
+      nowMs,
+      { allowOperationalWindowFallback: true }
     );
 
     const inboundPresentation = resolveInboundTimingPresentation(
@@ -1846,12 +1889,30 @@ export function selectActionPlanConnectionDetail(
     (item) => item.connection.priorityLabel === 'URGENT'
   ).length;
 
+  const matchedLiveInboundFlight = findLiveFlightForOperationalLeg(
+    selectedPlan.inboundFlight,
+    selectedInboundDate.isoDate,
+    'A',
+    allFlights,
+    nowMs,
+    { allowOperationalWindowFallback: true }
+  );
+  const matchedLiveDateIso = matchedLiveInboundFlight
+    ? resolveSelectedFlightOperationalDate(matchedLiveInboundFlight).isoDate
+    : null;
+  const isStalePlanDate = Boolean(
+    matchedLiveDateIso && matchedLiveDateIso !== selectedInboundDate.isoDate
+  );
+
   return {
     selectedConnection,
     allInboundConnections: matchedConnections,
     inboundFlightKey,
     operationalDateIso: selectedInboundDate.isoDate,
     operationalDateLabel: selectedInboundDate.formattedDate,
+    planDateIso: selectedInboundDate.isoDate,
+    matchedLiveDateIso,
+    isStalePlanDate,
     totalConnections: matchedConnections.length,
     totalPassengers,
     urgentCount,

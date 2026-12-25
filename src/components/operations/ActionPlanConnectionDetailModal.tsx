@@ -4,7 +4,7 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Layers, X } from 'lucide-react';
+import { AlertTriangle, Layers, X } from 'lucide-react';
 import { ActionPlanRecord } from '../../types/eccOperations';
 import { DxbRawFlight } from '../../types/flight';
 import {
@@ -13,6 +13,7 @@ import {
   selectActionPlanConnectionDetail,
 } from '../../utils/flightActionPlanSelector';
 import { setPlacardPrefillArrangement } from '../../utils/liveFlightsStore';
+import { formatActionPlanDateLabel } from '../../utils/actionPlanArrivalEnrichment';
 import { useDXBTheme } from '../../utils/themeSystem';
 import { ActionPlanConnectionDetailView } from '../flight-details/ActionPlanConnectionDetailView';
 
@@ -101,6 +102,11 @@ export const ActionPlanConnectionDetailModal: React.FC<ActionPlanConnectionDetai
     onOpenPagingPlacard?.();
   };
 
+  const planDateLabel = formatActionPlanDateLabel(detail.planDateIso);
+  const matchedLiveDateLabel = detail.matchedLiveDateIso
+    ? formatActionPlanDateLabel(detail.matchedLiveDateIso)
+    : 'No live match';
+
   return (
     <div
       className="fixed inset-0 z-[140] flex items-center justify-center bg-[var(--theme-overlay)] backdrop-blur-sm p-3 sm:p-5"
@@ -124,7 +130,8 @@ export const ActionPlanConnectionDetailModal: React.FC<ActionPlanConnectionDetai
                 {activeConnection.outbound.displayFlight}
               </h3>
               <p className="text-[11px] font-mono text-[var(--theme-text-secondary)] truncate">
-                Operational Date {detail.operationalDateLabel} · {detail.totalConnections}{' '}
+                Plan date {planDateLabel} · Live match {matchedLiveDateLabel} ·{' '}
+                {detail.totalConnections}{' '}
                 {detail.totalConnections === 1 ? 'Outbound Connection' : 'Outbound Connections'} ({detail.totalPassengers} PAX)
               </p>
             </div>
@@ -141,6 +148,24 @@ export const ActionPlanConnectionDetailModal: React.FC<ActionPlanConnectionDetai
         </div>
 
         <div className="p-4 sm:p-6 overflow-y-auto flex-1">
+          {detail.isStalePlanDate && (
+            <div
+              data-action-plan-stale-date-alert="true"
+              role="alert"
+              className="mb-4 flex items-start gap-2.5 rounded-xl border-2 border-amber-600 bg-amber-400 px-3.5 py-2.5 text-[var(--theme-on-warning)]"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <div className="min-w-0 font-mono">
+                <div className="text-[11px] font-black uppercase tracking-wide">
+                  Stale plan date · different live day
+                </div>
+                <p className="mt-0.5 text-[11px] font-semibold leading-snug">
+                  This Action Plan record is dated {planDateLabel}. The matched live flight is for{' '}
+                  {matchedLiveDateLabel}. Check the flight day before you act on this connection.
+                </p>
+              </div>
+            </div>
+          )}
           <ActionPlanConnectionDetailView
             connections={detail.allInboundConnections}
             activeConnectionId={activeConnection.id}

@@ -138,7 +138,7 @@ export async function runActionPlanLayoutContractTests() {
   assert(
     tsx.includes("key: 'followBy', label: 'Follow Up By'") &&
       !tsx.includes("label: 'ECC Intel'") &&
-      tsx.includes("shortLabel: 'BY', placeholder: 'KHAN'"),
+      tsx.includes("shortLabel: 'BY', placeholder: ''"),
     'ECC Intel is replaced by a searchable Follow Up By assignment column'
   );
   assert(
@@ -147,13 +147,13 @@ export async function runActionPlanLayoutContractTests() {
     'Follow Up By uses the shared editable staff-assignment field'
   );
   assert(
-    viteConfig.includes("**/src/data/action-plans.json*"),
+    viteConfig.includes("**/src/data/**"),
     'Vite ignores shared Action Plan persistence files to prevent reloads on sync'
   );
   assert(
     tsx.includes('table-fixed [&_th]:border') &&
       tsx.includes('style={{ minWidth: isPhoneLayout ? 0 : `${ACTION_PLAN_TABLE_MIN_WIDTH}px` }}') &&
-      tsx.includes('export const ACTION_PLAN_TABLE_MIN_WIDTH = 1592'),
+      tsx.includes('export const ACTION_PLAN_TABLE_MIN_WIDTH = 1650'),
     'Action Plan table uses fixed layout and the current column-contract width'
   );
   assert(
@@ -167,11 +167,11 @@ export async function runActionPlanLayoutContractTests() {
   assert(!/transform:\s*scale\(/i.test(tsx), 'No transform: scale() workaround used');
   assert(tsx.includes('[word-break:keep-all]') && tsx.includes('[overflow-wrap:normal]') && tsx.includes('[font-variant-numeric:tabular-nums]'), 'STA cell enforces nowrap, keep-all, normal overflow-wrap, and tabular-nums');
 
-  // Verify sum of declared widths equals 1584px
+  // Verify sum of declared widths equals 1650px
   const colWidths = Array.from(tsx.matchAll(/widthPx:\s*(\d+)/g)).map((m) => parseInt(m[1], 10));
   assertEqual(colWidths.length, 17, 'Exactly 17 columns defined in ACTION_PLAN_COLUMNS');
   const sum = colWidths.reduce((acc, w) => acc + w, 0);
-  assertEqual(sum, 1592, 'Sum of ACTION_PLAN_COLUMNS widths equals ACTION_PLAN_TABLE_MIN_WIDTH (1592px)');
+  assertEqual(sum, 1650, 'Sum of ACTION_PLAN_COLUMNS widths equals ACTION_PLAN_TABLE_MIN_WIDTH (1650px)');
 }
 
 export async function runActionPlanSyncUnitTests() {

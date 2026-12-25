@@ -4,13 +4,17 @@
  */
 
 import {
+  applyDesignThemeMode,
   BUILTIN_DESIGN_THEMES,
+  DEFAULT_DESIGN_THEME_ID,
+  DXB_LIGHT_MODE_GLASS_THEME,
   ensureWcagAAContrast,
   evaluateThemeWcagAA,
   generateSmartTheme,
   generateThemeFromSeed,
   getContrastRatio,
   parseAndValidateDesignTheme,
+  resolveThemeById,
   serializeThemeToDesignMd,
   switchThemeModeWithVariants,
   THEME_STYLE_NAMES,
@@ -68,6 +72,102 @@ export function runDesignStudioTestSuite() {
     'Executive',
   ];
   assert('Contains all 20 built-in theme presets', BUILTIN_DESIGN_THEMES.length === 20);
+  assert(
+    'DXB LIGHT MODE GLASS default theme matches the supplied DESIGN.md palette',
+    DXB_LIGHT_MODE_GLASS_THEME.mode === 'dark' &&
+      DXB_LIGHT_MODE_GLASS_THEME.style === 'Airport Modern' &&
+      DXB_LIGHT_MODE_GLASS_THEME.seedColor === '#0066FF' &&
+      DXB_LIGHT_MODE_GLASS_THEME.harmony === 'Fidelity' &&
+      DXB_LIGHT_MODE_GLASS_THEME.colors.primary === '#297EFF' &&
+      DXB_LIGHT_MODE_GLASS_THEME.colors.secondary === '#E85F40' &&
+      DXB_LIGHT_MODE_GLASS_THEME.colors.tertiary === '#CDEC46' &&
+      DXB_LIGHT_MODE_GLASS_THEME.colors.neutral === '#94A3B8' &&
+      DXB_LIGHT_MODE_GLASS_THEME.colors.background === '#0B0F13' &&
+      DXB_LIGHT_MODE_GLASS_THEME.colors.surface === '#151B23' &&
+      DXB_LIGHT_MODE_GLASS_THEME.colors.text === '#F8FAFC' &&
+      DXB_LIGHT_MODE_GLASS_THEME.colors.border === '#303B4B' &&
+      DXB_LIGHT_MODE_GLASS_THEME.radius.card === 21 &&
+      DXB_LIGHT_MODE_GLASS_THEME.radius.button === 23 &&
+      DXB_LIGHT_MODE_GLASS_THEME.shadow.style === 'glass'
+  );
+  assert(
+    'DXB LIGHT MODE GLASS default theme passes WCAG AA',
+    Boolean(DXB_LIGHT_MODE_GLASS_THEME.wcagReport?.passesAA)
+  );
+  assert(
+    'DXB LIGHT MODE GLASS default theme resolves by id',
+    resolveThemeById(DEFAULT_DESIGN_THEME_ID, [])?.name === 'DXB LIGHT MODE GLASS'
+  );
+  const pastedGlassMd = `---
+name: DXB LIGHT MODE GLASS
+style: Airport Modern
+mode: dark
+seedColor: "#0066FF"
+harmony: Fidelity
+colors:
+  primary: "#297EFF"
+  secondary: "#E85F40"
+  tertiary: "#CDEC46"
+  neutral: "#94A3B8"
+  background: "#0B0F13"
+  surface: "#151B23"
+  text: "#F8FAFC"
+  border: "#303B4B"
+
+typography:
+  headline: Plus Jakarta Sans
+  body: Hanken Grotesk
+  mono: JetBrains Mono
+
+radius:
+  card: 21
+  button: 23
+
+spacing: comfortable
+
+shadow:
+  style: glass
+---`;
+  const parsedPastedGlass = parseAndValidateDesignTheme(pastedGlassMd);
+  assert(
+    'Pasted DXB LIGHT MODE GLASS DESIGN.md parses with the exact palette and glass settings',
+    Boolean(
+      parsedPastedGlass.valid &&
+        parsedPastedGlass.theme &&
+        parsedPastedGlass.theme.mode === 'dark' &&
+        parsedPastedGlass.theme.colors.primary === '#297EFF' &&
+        parsedPastedGlass.theme.colors.secondary === '#E85F40' &&
+        parsedPastedGlass.theme.colors.tertiary === '#CDEC46' &&
+        parsedPastedGlass.theme.colors.neutral === '#94A3B8' &&
+        parsedPastedGlass.theme.colors.background === '#0B0F13' &&
+        parsedPastedGlass.theme.colors.surface === '#151B23' &&
+        parsedPastedGlass.theme.colors.text === '#F8FAFC' &&
+        parsedPastedGlass.theme.colors.border === '#303B4B' &&
+        parsedPastedGlass.theme.radius.card === 21 &&
+        parsedPastedGlass.theme.radius.button === 23 &&
+        parsedPastedGlass.theme.shadow.style === 'glass' &&
+        parsedPastedGlass.theme.typography.headline === 'Plus Jakarta Sans' &&
+        parsedPastedGlass.theme.typography.body === 'Hanken Grotesk' &&
+        parsedPastedGlass.theme.typography.mono === 'JetBrains Mono'
+    )
+  );
+  const lightGlass = applyDesignThemeMode(DXB_LIGHT_MODE_GLASS_THEME, 'light');
+  assert(
+    'DXB LIGHT MODE GLASS switches to its light variant palette',
+    lightGlass.mode === 'light' &&
+      lightGlass.colors.background === '#F6F7F9' &&
+      lightGlass.colors.surface === '#FFFFFF' &&
+      lightGlass.colors.primary === '#0066FF' &&
+      lightGlass.shadow.style === 'glass' &&
+      lightGlass.radius.card === 21
+  );
+  const darkGlassAgain = applyDesignThemeMode(lightGlass, 'dark');
+  assert(
+    'DXB LIGHT MODE GLASS switches back to the supplied dark variant palette',
+    darkGlassAgain.mode === 'dark' &&
+      darkGlassAgain.colors.background === '#0B0F13' &&
+      darkGlassAgain.colors.primary === '#297EFF'
+  );
   expectedStyles.forEach((expectedName) => {
     assert(
       `Theme Styles includes "${expectedName}"`,
@@ -299,8 +399,8 @@ shadow:
     UserPreferencesStore.getUserDesignThemes('ops-user-2').length === 0
   );
   assert(
-    'User 2 activeDesignThemeId remains null (never affected globally)',
-    UserPreferencesStore.getActiveDesignThemeId('ops-user-2') === null
+    'User 2 activeDesignThemeId stays on the built-in default (never affected by User 1 custom theme)',
+    UserPreferencesStore.getActiveDesignThemeId('ops-user-2') === DEFAULT_DESIGN_THEME_ID
   );
   assert(
     'StandGateStore shared operationalSettings remains completely free of theme state',

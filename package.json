@@ -24,6 +24,7 @@
     "test:remote-stands": "tsx src/tests/remoteArrivalStandsSync.test.ts",
     "test:action-plan-sync": "tsx src/tests/actionPlanAndEk414Regression.test.ts",
     "test:placard": "tsx src/tests/placardTests.ts",
+    "test:placard-guide": "tsx src/tests/placardGuide.test.ts",
     "test:spreadsheet": "tsx src/tests/spreadsheetAndNotebook.test.ts",
     "test:flight-lookup": "tsx src/tests/flightLookupValidation.test.ts",
     "test:action-plan-area": "tsx src/tests/actionPlanArrivalAreaFilter.test.ts"
